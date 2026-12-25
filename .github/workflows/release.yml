@@ -1,0 +1,59 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies & build web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package web bundle
+        run: |
+          cd dist
+          zip -r ../craftnavi-web-dist.zip .
+
+      - name: Build Android APK (Capacitor)
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android @capacitor/geolocation
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../craftnavi-android.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }} — 크래프트내비 (CraftNavi)
+          generate_release_notes: true
+          files: |
+            craftnavi-android.apk
+            craftnavi-web-dist.zip
