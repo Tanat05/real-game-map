@@ -88,11 +88,6 @@ input {
   height: 100%;
 }
 
-.map-container.map-2d-pixel canvas {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
 /* MapLibre Attribution & Clean Popups */
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;

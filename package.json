@@ -1,7 +1,7 @@
 {
   "name": "craftnavi",
   "private": true,
-  "version": "3.0.0",
+  "version": "1.15.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,12 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@types/three": "^0.188.0",
     "jszip": "^3.10.2",
     "maplibre-gl": "^5.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "three": "^0.188.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

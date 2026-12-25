@@ -19,8 +19,6 @@ import {
 import { reverseGeocode } from '../services/geocoding';
 import { haversineMeters } from '../services/routing';
 import { buildModularBuildingGeoJSON } from '../map/modularBuildings';
-import { buildVoxelRoadGeoJSON } from '../map/voxelWorld';
-import { ThreeVoxelBuildingLayer } from '../map/threeVoxelLayer';
 import type { BuildingGroup } from '../map/koreanLandmarkBuildings';
 import {
   splitBuildingsByRouteOcclusion,
@@ -55,8 +53,6 @@ interface MapCanvasProps {
   onUserDragMap: () => void;
 }
 
-const SRC_VOXEL_ROADS = 'craft-voxel-roads-src';
-const SRC_VOXEL_LANES = 'craft-voxel-lanes-src';
 const SRC_MODULAR_WALLS = 'craft-modular-walls-src';
 const SRC_MODULAR_ROOFS = 'craft-modular-roofs-src';
 const SRC_MODULAR_WALLS_GHOST = 'craft-modular-walls-ghost-src';
@@ -149,12 +145,6 @@ function buildPlayerFC(liveNav: LiveNavState) {
 function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
   const p = theme.palette;
 
-  if (!map.getSource(SRC_VOXEL_ROADS)) {
-    map.addSource(SRC_VOXEL_ROADS, { type: 'geojson', data: emptyFC() });
-  }
-  if (!map.getSource(SRC_VOXEL_LANES)) {
-    map.addSource(SRC_VOXEL_LANES, { type: 'geojson', data: emptyFC() });
-  }
   if (!map.getSource(SRC_MODULAR_WALLS)) {
     map.addSource(SRC_MODULAR_WALLS, { type: 'geojson', data: emptyFC() });
   }
@@ -183,7 +173,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     map.addSource(SRC_PLAYER, { type: 'geojson', data: emptyFC() });
   }
 
-  // Place voxel roads & modular buildings below route & labels
+  // Place modular buildings below route & labels
   const beforeBuildingsLabel = map.getLayer('water-name-label')
     ? 'water-name-label'
     : map.getLayer('place-neighbourhood-label')
@@ -192,38 +182,6 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
 
   const MODULAR_MIN_ZOOM = 14.2;
 
-  if (!map.getLayer('craft-voxel-roads-fill')) {
-    map.addLayer(
-      {
-        id: 'craft-voxel-roads-fill',
-        type: 'fill',
-        source: SRC_VOXEL_ROADS,
-        minzoom: 14.4,
-        paint: {
-          'fill-pattern': ['get', 'tex'],
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0, 14.9, 1],
-        },
-      },
-      beforeBuildingsLabel,
-    );
-  }
-  if (!map.getLayer('craft-voxel-lanes-fill')) {
-    map.addLayer(
-      {
-        id: 'craft-voxel-lanes-fill',
-        type: 'fill',
-        source: SRC_VOXEL_LANES,
-        minzoom: 14.6,
-        paint: {
-          'fill-color': ['get', 'color'],
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.1, 0.92],
-        },
-      },
-      beforeBuildingsLabel,
-    );
-  }
-
-  // Authentic Minecraft Filled Map item 2D mode: flat official MapColor blocks, zero soft shadows or outlines
   if (!map.getLayer('craft-modular-2d-shadow')) {
     map.addLayer(
       {
@@ -232,8 +190,9 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-color': '#000000',
-          'fill-opacity': 0,
+          'fill-color': '#141210',
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.06, 15.0, 0.16],
+          'fill-translate': [2, 2],
         },
       },
       beforeBuildingsLabel,
@@ -247,28 +206,8 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          // Exact Minecraft Java Edition MapColor hex values per roof/material
-          'fill-color': [
-            'match',
-            ['get', 'tex'],
-            'craft_villageRoofOak', '#8f7748',
-            'craft_roofWood', '#8f7748',
-            'craft_villageRoofSpruce', '#664c33',
-            'craft_villageRoofHay', '#d8b838',
-            'craft_villageRoofSand', '#f7e9a3',
-            'craft_villageRoofSnow', '#ffffff',
-            'craft_villageRoofCobble', '#707070',
-            'craft_roofStone', '#707070',
-            'craft_roofConcrete', '#999999',
-            'craft_roofQuartz', '#e6e2d8',
-            'craft_roofTerracotta', '#993333',
-            'craft_roofGiwa', '#4c4c4c',
-            'craft_roofCopper', '#4c9980',
-            'craft_roofHospital', '#f0f0f0',
-            'craft_roofMetal', '#7f7f7f',
-            '#707070',
-          ],
-          'fill-opacity': 1,
+          'fill-pattern': ['get', 'tex'],
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.4, 14.8, 1],
         },
       },
       beforeBuildingsLabel,
@@ -282,9 +221,9 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'line-color': '#525252',
-          'line-width': 0.8,
-          'line-opacity': 0.25,
+          'line-color': '#1a1816',
+          'line-width': 1.2,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.25, 14.8, 0.8],
         },
       },
       beforeBuildingsLabel,
@@ -620,7 +559,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const styleReadyRef = useRef(false);
     const appliedStyleKeyRef = useRef<string>('');
     const buildingGroupsRef = useRef<BuildingGroup[]>([]);
-    const threeVoxelRef = useRef<ThreeVoxelBuildingLayer | null>(null);
     const lastOcclusionSigRef = useRef<string>('');
     const lastOcclusionRunRef = useRef<number>(0);
     const lastPassedSyncRef = useRef<number>(0);
@@ -818,16 +756,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
 
-      // When camera follow is active, the rAF loop updates BOTH player marker & camera
-      // synchronously in the same frame so they never drift apart or jitter.
-      const isFollowing =
-        s.liveNav.followCamera &&
-        (s.liveNav.status === 'simulating' || s.liveNav.status === 'gps');
-      if (!isFollowing) {
-        const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
-        if (playerSrc) {
-          playerSrc.setData(buildPlayerFC(s.liveNav));
-        }
+      // Cheap single-point update for buttery 60fps player marker movement
+      const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
+      if (playerSrc) {
+        playerSrc.setData(buildPlayerFC(s.liveNav));
       }
 
       // Throttle passed-route polyline & occlusion split to avoid GPU stalls every frame
@@ -988,42 +920,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           buildingStyle,
           lookahead,
         );
-        const voxelRoadsSrc = map.getSource(SRC_VOXEL_ROADS) as maplibregl.GeoJSONSource | undefined;
-        const voxelLanesSrc = map.getSource(SRC_VOXEL_LANES) as maplibregl.GeoJSONSource | undefined;
-        if (voxelRoadsSrc && voxelLanesSrc) {
-          const { roadBlocksFC, laneBlocksFC } = buildVoxelRoadGeoJSON(map);
-          voxelRoadsSrc.setData(roadBlocksFC);
-          voxelLanesSrc.setData(laneBlocksFC);
-        }
         const curCenter = map.getCenter();
         lastBuildRef.centerLng = curCenter.lng;
         lastBuildRef.centerLat = curCenter.lat;
         lastBuildRef.zoom = map.getZoom();
         lastBuildRef.time = performance.now();
 
-        const useThree3D =
-          is3DMode &&
-          latestRef.current.displaySettings.showBuildings &&
-          (latestRef.current.displaySettings.mapSource ?? 'openfreemap') === 'openfreemap';
-
-        if (useThree3D && threeVoxelRef.current) {
-          // Render REAL 3D Three.js Minecraft voxel cubes (zero flat wallpapered extrusions!)
-          buildingGroupsRef.current = [];
-          lastOcclusionSigRef.current = 'three-3d';
-          wallsSrc.setData(emptyFC());
-          roofsSrc.setData(emptyFC());
-          ghostWallsSrc.setData(emptyFC());
-          ghostRoofsSrc.setData(emptyFC());
-          flatSrc.setData(emptyFC());
-          threeVoxelRef.current.setEnabled(true);
-          threeVoxelRef.current.rebuildFromMap(buildingStyle);
-        } else if (is3DMode) {
-          threeVoxelRef.current?.setEnabled(false);
+        if (is3DMode) {
           buildingGroupsRef.current = groups;
           flatSrc.setData(emptyFC());
           applyOcclusionSplit(map, true);
         } else {
-          threeVoxelRef.current?.setEnabled(false);
           buildingGroupsRef.current = [];
           lastOcclusionSigRef.current = 'empty-2d';
           wallsSrc.setData(emptyFC());
@@ -1092,16 +999,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         lastBuildRef.time = 0;
         registerThemeTextures(map, latestRef.current.theme);
         syncOverlays(map);
-        if (!map.getLayer('craft-three-voxels')) {
-          const voxelLayer = new ThreeVoxelBuildingLayer(latestRef.current.theme);
-          threeVoxelRef.current = voxelLayer;
-          const beforeId = map.getLayer('water-name-label')
-            ? 'water-name-label'
-            : map.getLayer('place-neighbourhood-label')
-              ? 'place-neighbourhood-label'
-              : undefined;
-          map.addLayer(voxelLayer, beforeId);
-        }
         scheduleModularRebuild(120);
       });
 
@@ -1266,7 +1163,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (appliedStyleKeyRef.current === nextKey) {
         if (styleReadyRef.current) {
           registerThemeTextures(map, theme);
-          threeVoxelRef.current?.syncTheme(theme);
           map.triggerRepaint();
         }
         return;
@@ -1385,9 +1281,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           sc.initialized = true;
         }
 
-        // Simulation positions are already 60fps-interpolated (zero lag); GPS uses crisp smoothing
-        const posAlpha = s.liveNav.status === 'simulating' ? 1 : 1 - Math.exp(-14 * dt);
-        const rotAlpha = 1 - Math.exp(-6.5 * dt);
+        // Frame-rate independent exponential smoothing
+        const posAlpha = 1 - Math.exp(-9.5 * dt);
+        const rotAlpha = 1 - Math.exp(-5.0 * dt);
         sc.lng += (targetLng - sc.lng) * posAlpha;
         sc.lat += (targetLat - sc.lat) * posAlpha;
 
@@ -1403,24 +1299,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const targetZoom = Math.max(curZoom, 16.3);
         const nextZoom = curZoom + (targetZoom - curZoom) * (1 - Math.exp(-4.0 * dt));
 
-        // Update player arrow and camera in the EXACT SAME frame with IDENTICAL coordinates
-        // so the screen and player icon stay 100% locked together with zero jitter.
-        if (styleReadyRef.current) {
-          const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
-          if (playerSrc) {
-            playerSrc.setData({
-              type: 'FeatureCollection',
-              features: [
-                {
-                  type: 'Feature',
-                  properties: { bearing: sc.bearing },
-                  geometry: { type: 'Point', coordinates: [sc.lng, sc.lat] },
-                },
-              ],
-            });
-          }
-        }
-
+        // Lock camera center directly onto the player arrow so position and rotation pivot
+        // always stay 100% aligned with the road centerline (zero drift on turns).
         map.jumpTo({
           center: [sc.lng, sc.lat],
           bearing: sc.bearing,
@@ -1438,7 +1318,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     return (
       <div
         ref={containerRef}
-        className={`map-container ${!is3D ? 'map-2d-pixel' : ''}`}
+        className="map-container"
         aria-label={TRANSLATIONS[locale].mapAria}
       />
     );
