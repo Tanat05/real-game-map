@@ -409,7 +409,7 @@ export function buildMapStyle(
       filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-color': p.bridgeCasing,
+        'line-color': p.roadCasing,
         'line-width': [
           'interpolate',
           ['linear'],
@@ -459,7 +459,7 @@ export function buildMapStyle(
       filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-pattern': texId('bridgeDeck'),
+        'line-pattern': texId('roadPrimary'),
         'line-width': [
           'interpolate',
           ['linear'],
