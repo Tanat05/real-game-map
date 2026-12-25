@@ -275,6 +275,16 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     'craft_roofHospital', '#e6ebf0',
     'craft_roofMetal', '#78808a',
     'craft_roofCopper', '#469e90',
+    'craft_villageWallPlains', '#b58f57',
+    'craft_villageWallWhite', '#ded5c5',
+    'craft_villageWallCobble', '#7f8184',
+    'craft_villageWallSand', '#dfd09c',
+    'craft_villageRoofOak', '#a37f4b',
+    'craft_villageRoofSpruce', '#6b4d2e',
+    'craft_villageRoofCobble', '#7a7d80',
+    'craft_villageRoofHay', '#cbb236',
+    'craft_villageRoofSand', '#d9c68b',
+    'craft_villageRoofSnow', '#edf3fa',
     '#b5b8bd',
   ];
 

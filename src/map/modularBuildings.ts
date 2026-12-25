@@ -484,57 +484,89 @@ export function buildModularBuildingGeoJSON(
     const baseTop = minHeight;
     const purpose = classifyBuildingPurpose(m, totalH, poiHints);
 
-    // --- MINECRAFT VILLAGE MODE: oak/spruce planks, cobblestone plinths & pitched roofs ---
+    // --- AUTHENTIC MINECRAFT VILLAGER VILLAGE MODE (1:1 biome-aware Plains/Desert/Snowy/Taiga) ---
     if (buildingStyle === 'village') {
-      const villageRoof: keyof TextureMap =
-        purpose === 'worship' || purpose === 'school'
-          ? 'roofTerracotta'
-          : purpose === 'industrial'
-            ? 'roofStone'
-            : hHash < 0.52
-              ? 'roofWood'
-              : hHash < 0.80
-                ? 'roofTerracotta'
-                : 'roofGiwa';
+      const biome = detectRegionBiome(m.cx, m.cy);
+      let villageRoof: keyof TextureMap;
+      let wallKey: keyof TextureMap;
 
+      if (biome === 'desert_mena') {
+        wallKey = 'villageWallSand';
+        villageRoof = hHash < 0.18 && (purpose === 'commercial' || purpose === 'school')
+          ? 'villageRoofHay'
+          : 'villageRoofSand';
+      } else if (biome === 'polar') {
+        wallKey = purpose === 'industrial' || purpose === 'worship'
+          ? 'villageWallCobble'
+          : hHash < 0.55
+            ? 'villageWallWhite'
+            : 'villageWallPlains';
+        villageRoof = hHash < 0.65 ? 'villageRoofSnow' : 'villageRoofSpruce';
+      } else if (purpose === 'worship' || purpose === 'skyscraper') {
+        // Classic Minecraft Village Church / Cleric tower (Cobblestone masonry!)
+        wallKey = 'villageWallCobble';
+        villageRoof = 'villageRoofCobble';
+      } else if (purpose === 'industrial') {
+        // Blacksmith / Armorer
+        wallKey = 'villageWallCobble';
+        villageRoof = 'villageRoofCobble';
+      } else if (purpose === 'school' || purpose === 'hospital') {
+        // Library / Cartographer / Butcher (White terracotta + oak frame)
+        wallKey = 'villageWallWhite';
+        villageRoof = hHash < 0.55 ? 'villageRoofOak' : 'villageRoofSpruce';
+      } else if (purpose === 'commercial') {
+        // Village market stall / farm storage / tavern
+        wallKey = hHash < 0.5 ? 'villageWallWhite' : 'villageWallPlains';
+        villageRoof = hHash < 0.34 ? 'villageRoofHay' : hHash < 0.72 ? 'villageRoofOak' : 'villageRoofSpruce';
+      } else {
+        // Plains / Taiga cottages
+        wallKey = hHash < 0.52 ? 'villageWallPlains' : hHash < 0.80 ? 'villageWallWhite' : 'villageWallCobble';
+        villageRoof =
+          hHash < 0.16
+            ? 'villageRoofHay'
+            : hHash < 0.58
+              ? 'villageRoofOak'
+              : hHash < 0.84
+                ? 'villageRoofSpruce'
+                : 'villageRoofCobble';
+      }
+
+      // 2D mode displays the EXACT same authentic Minecraft village roof texture!
       if (!is3D) {
         pushFlat(flat2D, ring, villageRoof, purpose);
         return;
       }
 
-      // Scale heights down toward cozy Minecraft Village proportions (1–3 stories + church towers)
-      const isTower = purpose === 'worship' || purpose === 'skyscraper';
-      const vHeight = isTower
-        ? Math.min(24, Math.max(12, totalH * 0.45))
-        : Math.min(13, Math.max(6.2, totalH * 0.48));
-      const plinth = Math.min(2.2, vHeight * 0.28);
-      const wallKey: keyof TextureMap =
-        purpose === 'industrial' || purpose === 'hospital'
-          ? 'wallHall'
-          : purpose === 'school' || purpose === 'commercial'
-            ? (hHash < 0.5 ? 'wallBrick' : 'wallWood')
-            : 'wallWood';
+      // Scale heights down toward authentic cozy Minecraft Village proportions (1–2 stories + church tower)
+      const isChurch = purpose === 'worship' || purpose === 'skyscraper';
+      const vHeight = isChurch
+        ? Math.min(20, Math.max(11, totalH * 0.42))
+        : Math.min(10.5, Math.max(5.8, totalH * 0.44));
+      const plinth = Math.min(1.8, vHeight * 0.25);
 
-      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
+      pushPoly(walls, ring, 'villageWallCobble', baseTop, baseTop + plinth);
       pushPoly(walls, ring, wallKey, baseTop + plinth, baseTop + vHeight);
 
-      if (isCompact) {
-        // Stepped pitched village roof (2–3 tiers)
-        const r1 = baseTop + vHeight + 1.1;
-        const r2 = r1 + 1.25;
-        const r3 = r2 + 1.1;
-        pushPoly(roofs, ring, villageRoof, baseTop + vHeight, r1);
-        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.74), villageRoof, r1, r2);
+      if (isCompact && !isChurch) {
+        // Overhanging 3-tier Minecraft stepped stair roof (eaves overhang = 1.05!)
+        const r1 = baseTop + vHeight + 1.05;
+        const r2 = r1 + 1.15;
+        const r3 = r2 + 1.0;
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 1.05), villageRoof, baseTop + vHeight, r1);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.76), villageRoof, r1, r2);
         pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.46), villageRoof, r2, r3);
+      } else if (isChurch) {
+        // Flat cobblestone battlement rim on Village Church
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 1.03), villageRoof, baseTop + vHeight, baseTop + vHeight + 1.2);
       } else {
-        pushPoly(roofs, ring, villageRoof, baseTop + vHeight, baseTop + vHeight + 1.2);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 1.04), villageRoof, baseTop + vHeight, baseTop + vHeight + 1.15);
       }
 
-      // Church bell tower / chimney accent on taller village buildings
-      if (centroidInside && (isTower || (purpose === 'industrial' && m.widthM >= 5))) {
+      // Church bell tower / Blacksmith chimney
+      if (centroidInside && (isChurch || (purpose === 'industrial' && m.widthM >= 5))) {
         const cap = buildOrientedBox(m.cx, m.cy, 3.0, 3.0, m.theta, m.mPerDegLng);
-        pushPoly(walls, cap, 'bldgBase', baseTop + vHeight + 1.2, baseTop + vHeight + 6.0);
-        pushPoly(roofs, cap, isTower ? 'roofBeacon' : 'roofStone', baseTop + vHeight + 6.0, baseTop + vHeight + 7.2);
+        pushPoly(walls, cap, 'villageWallCobble', baseTop + vHeight + 1.2, baseTop + vHeight + 5.6);
+        pushPoly(roofs, cap, isChurch ? 'villageRoofCobble' : 'roofStone', baseTop + vHeight + 5.6, baseTop + vHeight + 6.8);
       }
       return;
     }

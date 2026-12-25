@@ -104,6 +104,17 @@ export interface TextureMap {
   roofHospital: string;
   roofMetal: string;
   roofCopper: string;
+  // Authentic Minecraft Villager Village textures
+  villageWallPlains: string;
+  villageWallWhite: string;
+  villageWallCobble: string;
+  villageWallSand: string;
+  villageRoofOak: string;
+  villageRoofSpruce: string;
+  villageRoofCobble: string;
+  villageRoofHay: string;
+  villageRoofSand: string;
+  villageRoofSnow: string;
 }
 
 export interface ThemePalette {

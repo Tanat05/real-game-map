@@ -158,7 +158,8 @@ export function buildMapStyle(
   const p = theme.palette;
   const KO_NAME_EXPR = nameExpr(locale);
 
-  const use2DMapItem = !is3D && theme.id === 'minecraft-overworld';
+  // Use authentic Minecraft Filled Map item ground textures across both 3D and 2D Overworld
+  const use2DMapItem = theme.id === 'minecraft-overworld';
 
   const terrainPatternOpacity: any = [
     'interpolate',
@@ -505,10 +506,10 @@ export function buildMapStyle(
       ? '#505661'
       : '#7a808a';
   const roadPathColor = use2DMapItem
-    ? '#d9cba0'
+    ? '#c4a15a'
     : theme.isDark
-      ? '#5c4e38'
-      : '#9c8662';
+      ? '#695430'
+      : '#b8944f';
 
   // --- AEROWAYS ---
   layers.push(
@@ -523,19 +524,19 @@ export function buildMapStyle(
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 28],
       },
     },
-    // --- ROADS: FOOTPATHS & ALLEYS ---
+    // --- ROADS: FOOTPATHS & SIDEWALKS (Authentic Minecraft Village dirt_path!) ---
     {
       id: 'road-path-casing',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      minzoom: 14,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
+      minzoom: 13.8,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-color': p.roadCasing,
-        'line-opacity': 0.42,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2, 16, 4.5, 18, 9],
+        'line-color': theme.isDark ? '#3d301c' : '#7a5d2e',
+        'line-opacity': 0.52,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.8, 2.2, 16, 5.5, 18, 10.5],
       },
     },
     {
@@ -543,12 +544,12 @@ export function buildMapStyle(
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      minzoom: 14,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
+      minzoom: 13.8,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': roadPathColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.4, 16, 3.2, 18, 6.8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 13.8, 1.5, 16, 4.2, 18, 8.2],
       },
     },
     {
@@ -556,13 +557,13 @@ export function buildMapStyle(
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      minzoom: 15.8,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
+      minzoom: 14.4,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-pattern': texId('roadPath'),
-        'line-opacity': roadPatternOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 15.8, 3.0, 16, 3.2, 18, 6.8],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0, 15.2, 1],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14.4, 2.2, 16, 4.2, 18, 8.2],
       },
     },
     // --- TUNNELS (Underground roads rendered softly dashed so they never clash with surface roads) ---

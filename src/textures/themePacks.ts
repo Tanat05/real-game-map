@@ -554,6 +554,171 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
   const roofBeacon = new PixelGrid(16);
   drawBeaconBlock(roofBeacon, cfg.beaconOuter, cfg.beaconMid, cfg.beaconCore, cfg.beaconCenter);
 
+  // --- AUTHENTIC MINECRAFT VILLAGER VILLAGE TEXTURES ---
+  const drawOakLogPillar = (g: PixelGrid, xStart: number, w: number) => {
+    const barkLight = isNight ? '#4f3a21' : isNether ? '#5c2632' : '#7d5f38';
+    const barkMid = isNight ? '#3d2c19' : isNether ? '#471b25' : '#664b2a';
+    const barkDark = isNight ? '#261b0f' : isNether ? '#2e1017' : '#4a351c';
+    for (let y = 0; y < 32; y++) {
+      for (let dx = 0; dx < w; dx++) {
+        const stripe = (dx + (y >> 2)) % 3;
+        g.set(xStart + dx, y, stripe === 0 ? barkDark : stripe === 1 ? barkLight : barkMid);
+      }
+    }
+  };
+
+  const drawGlassPaneWindow = (g: PixelGrid, x: number, y: number, w: number, h: number, lit: boolean) => {
+    const frame = isNight ? '#2b1e12' : isNether ? '#2e1218' : '#573d22';
+    g.rect(x - 1, y - 1, w + 2, h + 2, frame);
+    if (lit) {
+      g.rect(x, y, w, h, '#ffe285');
+      g.rect(x, y, Math.max(1, w - 1), Math.max(1, h - 2), '#fff5c2');
+      g.set(x + w - 1, y + h - 1, '#f5b841');
+    } else {
+      g.rect(x, y, w, h, isNight ? '#273a4f' : '#8ecae6');
+      g.rect(x, y, Math.max(1, w - 1), 1, isNight ? '#3e5c7a' : '#d6f2ff');
+      g.set(x, y + 1, isNight ? '#3e5c7a' : '#d6f2ff');
+      g.set(x + w - 1, y + h - 1, isNight ? '#1b2838' : '#5aa3c4');
+    }
+  };
+
+  // Plains Village House Wall: Oak planks + oak log corner posts + cobblestone base strip + oak-framed glass panes
+  const villageWallPlains = new PixelGrid(32);
+  villageWallPlains.planks(
+    isNight ? ['#664e2e', '#594327', '#735834'] : isNether ? ['#6e2c3a', '#5e2431', '#7d3444'] : ['#b8945c', '#ab864f', '#c4a068'],
+    isNight ? '#3d2d1a' : isNether ? '#38131c' : '#7a5c32',
+    isNight ? '#82643d' : isNether ? '#944354' : '#d1ae75',
+    s + 41,
+  );
+  // Bottom cobblestone foundation course (authentic Plains house plinth)
+  const cobbleFill = new PixelGrid(32);
+  cobbleFill.cobblestone(
+    isNight ? ['#47494d', '#3b3d40', '#545659'] : isNether ? ['#403235', '#33272a', '#4d3d40'] : ['#87898c', '#737578', '#999b9e', '#636569'],
+    isNight ? '#212224' : isNether ? '#1f1618' : '#4a4c4f',
+    s + 42,
+  );
+  const cobbleSrc = cobbleFill.toImageData(32);
+  for (let y = 24; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const i = (y * 32 + x) * 4;
+      const hex = `#${cobbleSrc.data[i].toString(16).padStart(2, '0')}${cobbleSrc.data[i + 1].toString(16).padStart(2, '0')}${cobbleSrc.data[i + 2].toString(16).padStart(2, '0')}`;
+      villageWallPlains.set(x, y, hex);
+    }
+  }
+  drawOakLogPillar(villageWallPlains, 0, 3);
+  drawOakLogPillar(villageWallPlains, 29, 3);
+  // Horizontal oak beam divider
+  villageWallPlains.rect(0, 12, 32, 2, isNight ? '#3d2c19' : '#6b4e2b');
+  drawGlassPaneWindow(villageWallPlains, 7, 4, 5, 5, isNight);
+  drawGlassPaneWindow(villageWallPlains, 20, 4, 5, 5, false);
+  drawGlassPaneWindow(villageWallPlains, 7, 16, 5, 5, isNight);
+  drawGlassPaneWindow(villageWallPlains, 20, 16, 5, 5, isNight);
+
+  // Library / Cartographer / Butcher Wall: Warm white terracotta plaster + dark oak timber frame
+  const villageWallWhite = new PixelGrid(32);
+  villageWallWhite.scatter(
+    isNight ? ['#5c564c', '#524c43', '#665f54'] : isNether ? ['#5e4548', '#523b3e', '#6b4f52'] : ['#e0d8c8', '#d6cebe', '#e8e1d3'],
+    s + 43,
+  );
+  drawOakLogPillar(villageWallWhite, 0, 3);
+  drawOakLogPillar(villageWallWhite, 15, 2);
+  drawOakLogPillar(villageWallWhite, 29, 3);
+  villageWallWhite.rect(0, 15, 32, 2, isNight ? '#3b2b18' : '#694d29');
+  villageWallWhite.rect(0, 29, 32, 3, isNight ? '#424447' : '#85878a');
+  drawGlassPaneWindow(villageWallWhite, 6, 6, 5, 6, isNight);
+  drawGlassPaneWindow(villageWallWhite, 21, 6, 5, 6, false);
+  drawGlassPaneWindow(villageWallWhite, 6, 20, 5, 6, false);
+  drawGlassPaneWindow(villageWallWhite, 21, 20, 5, 6, isNight);
+
+  // Blacksmith / Church Wall: Chunky authentic Minecraft cobblestone + slit windows
+  const villageWallCobble = new PixelGrid(32);
+  villageWallCobble.cobblestone(
+    isNight ? ['#47494d', '#3c3e42', '#525559', '#313336'] : isNether ? ['#453136', '#38272b', '#523b40', '#2b1e21'] : ['#8c8e91', '#787a7d', '#9e9fa3', '#636569'],
+    isNight ? '#212224' : isNether ? '#1f1518' : '#4a4c4f',
+    s + 44,
+  );
+  villageWallCobble.rect(0, 15, 32, 1, isNight ? '#26282b' : '#525457');
+  drawGlassPaneWindow(villageWallCobble, 7, 5, 3, 6, isNight);
+  drawGlassPaneWindow(villageWallCobble, 22, 5, 3, 6, isNight);
+  drawGlassPaneWindow(villageWallCobble, 14, 19, 4, 6, false);
+
+  // Desert Village Wall: Smooth sandstone blocks + cut orange terracotta band
+  const villageWallSand = new PixelGrid(32);
+  villageWallSand.bricks(
+    isNight ? ['#7a6e4e', '#706547', '#857856'] : ['#e0d2a2', '#d6c796', '#e8dbb0'],
+    isNight ? '#524933' : '#b8a876',
+    s + 45,
+    16,
+    8,
+  );
+  villageWallSand.rect(0, 12, 32, 2, isNight ? '#824626' : '#c96f3b');
+  villageWallSand.rect(0, 29, 32, 3, isNight ? '#5c523a' : '#c4b47e');
+  drawGlassPaneWindow(villageWallSand, 7, 4, 4, 5, isNight);
+  drawGlassPaneWindow(villageWallSand, 21, 4, 4, 5, false);
+  drawGlassPaneWindow(villageWallSand, 7, 19, 4, 5, false);
+  drawGlassPaneWindow(villageWallSand, 21, 19, 4, 5, isNight);
+
+  // Stepped Minecraft Stair Roof helper (authentic alternating lit step / dark riser shadow!)
+  const drawStairRoof = (g: PixelGrid, colors: string[], hi: string, shadow: string, seam: string, seedOffset: number) => {
+    g.planks(colors, seam, hi, s + seedOffset);
+    for (let y = 0; y < 16; y += 4) {
+      g.rect(0, y, 16, 1, hi);
+      g.rect(0, y + 3, 16, 1, shadow);
+    }
+  };
+
+  const villageRoofOak = new PixelGrid(16);
+  drawStairRoof(
+    villageRoofOak,
+    isNight ? ['#6b502d', '#5e4527', '#785a33'] : isNether ? ['#732b3b', '#632432', '#823344'] : ['#ba945c', '#ab864f', '#c7a269'],
+    isNight ? '#8c693d' : isNether ? '#9c4054' : '#d6b37a',
+    isNight ? '#332413' : isNether ? '#331018' : '#6b4e27',
+    isNight ? '#42301a' : isNether ? '#451722' : '#856233',
+    46,
+  );
+
+  const villageRoofSpruce = new PixelGrid(16);
+  drawStairRoof(
+    villageRoofSpruce,
+    isNight ? ['#402e1c', '#362617', '#4a3520'] : ['#785533', '#69492b', '#87613c'],
+    isNight ? '#5c4228' : '#966d45',
+    isNight ? '#1f150c' : '#3d2916',
+    isNight ? '#2b1e12' : '#4f361e',
+    47,
+  );
+
+  const villageRoofCobble = new PixelGrid(16);
+  villageRoofCobble.cobblestone(
+    isNight ? ['#47494d', '#3c3e42', '#525559', '#313336'] : ['#87898c', '#737578', '#999b9e', '#616366'],
+    isNight ? '#1f2022' : '#47494c',
+    s + 48,
+  );
+
+  // Authentic Minecraft Hay Bale roof (golden wheat + woven red twine bands!)
+  const villageRoofHay = new PixelGrid(16);
+  for (let x = 0; x < 16; x++) {
+    const shade = x % 3 === 0 ? (isNight ? '#6e5f1e' : '#b89f28') : x % 3 === 1 ? (isNight ? '#877526' : '#d6bc3c') : (isNight ? '#7a6922' : '#c7ad32');
+    villageRoofHay.rect(x, 0, 1, 16, shade);
+  }
+  villageRoofHay.speckle(isNight ? ['#9e892e', '#524615'] : ['#e8d151', '#99821d'], 24, s + 49);
+  villageRoofHay.rect(0, 4, 16, 1, isNight ? '#691b14' : '#ab2f24');
+  villageRoofHay.rect(0, 11, 16, 1, isNight ? '#691b14' : '#ab2f24');
+
+  const villageRoofSand = new PixelGrid(16);
+  villageRoofSand.bricks(
+    isNight ? ['#756a4b', '#6b6044', '#807452'] : ['#dfd09c', '#d4c48e', '#e8daa8'],
+    isNight ? '#4f4630' : '#b5a571',
+    s + 50,
+    8,
+    8,
+  );
+
+  const villageRoofSnow = new PixelGrid(16);
+  villageRoofSnow.scatter(
+    isNight ? ['#8da0b8', '#7e91a8', '#9cb0c7'] : ['#f2f7fc', '#e6eff7', '#ffffff', '#dce7f2'],
+    s + 51,
+  );
+
   return {
     bldgBase: bldgBase.toImageData(64),
     wallWood: wallWood.toImageData(128),
@@ -577,6 +742,16 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     roofHospital: roofHospital.toImageData(64),
     roofMetal: roofMetal.toImageData(64),
     roofCopper: roofCopper.toImageData(64),
+    villageWallPlains: villageWallPlains.toImageData(128),
+    villageWallWhite: villageWallWhite.toImageData(128),
+    villageWallCobble: villageWallCobble.toImageData(128),
+    villageWallSand: villageWallSand.toImageData(128),
+    villageRoofOak: villageRoofOak.toImageData(64),
+    villageRoofSpruce: villageRoofSpruce.toImageData(64),
+    villageRoofCobble: villageRoofCobble.toImageData(64),
+    villageRoofHay: villageRoofHay.toImageData(64),
+    villageRoofSand: villageRoofSand.toImageData(64),
+    villageRoofSnow: villageRoofSnow.toImageData(64),
   };
 }
 
@@ -640,9 +815,12 @@ function makeMinecraftOverworld(): GameThemePack {
   const roadMinor = new PixelGrid(16);
   roadMinor.cobblestone(['#8e8e8e', '#7e7e7e', '#9c9c9c', '#747474'], '#595959', 124);
 
+  // Authentic Minecraft dirt_path_top (shovel/hoe-pressed village footpath!)
   const roadPath = new PixelGrid(16);
-  roadPath.scatter(['#b89554', '#ab8848', '#c4a05e', '#9d7c3f'], 126);
-  roadPath.speckle(['#d1ae6c', '#8f7036'], 18, 127);
+  roadPath.scatter(['#b8954f', '#c2a058', '#aa8642', '#b3904a'], 126);
+  // Subtle compacted earth grain & tiny dry grass flecks along the path
+  roadPath.speckle(['#cfb26e', '#947236', '#d6bc7c', '#82632b'], 28, 127);
+  roadPath.speckle(['#8aa34a'], 5, 128);
 
   const bridgeDeck = new PixelGrid(16);
   bridgeDeck.planks(['#a37b4b', '#967042', '#ad8452'], '#694d2c', '#bd9560', 128);

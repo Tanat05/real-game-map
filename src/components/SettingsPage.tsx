@@ -82,11 +82,11 @@ const SETTINGS_COPY: Record<
     subtitle: '지도 테마, 표시 항목, 리소스팩 및 GPS 권한을 관리합니다',
     close: '닫기',
     sectionTheme: '지도 테마',
-    sectionPack: '실제 마인크래프트 리소스팩 (.zip)',
-    packLabel: '커스텀 블록 텍스처 적용',
-    packDesc: '소지 중인 마크 리소스팩(.zip — 기본·Faithful 등)을 불러오면 실제 블록 PNG 텍스처가 즉시 적용됩니다',
-    packLoaded: (name, count) => `적용됨: ${name} (${count}종 블록)`,
-    packUploadBtn: 'ZIP 불러오기',
+    sectionPack: '실제 마인크래프트 리소스팩 / 클라이언트 (.zip · .jar)',
+    packLabel: '실제 게임 텍스처 직접 불러오기',
+    packDesc: '소지 중인 마크 게임 파일(.jar — versions/버전.jar)이나 리소스팩(.zip)을 선택하면 실제 PNG 텍스처가 기기에 저장·적용됩니다 (서버 업로드 없음)',
+    packLoaded: (name, count) => `적용·저장됨: ${name} (${count}종 블록)`,
+    packUploadBtn: 'ZIP / JAR 불러오기',
     packLoading: '불러오는 중...',
     packResetBtn: '기본값 복원',
     sectionDisplay: '보기 및 안내',
@@ -129,11 +129,11 @@ const SETTINGS_COPY: Record<
     subtitle: 'Manage map theme, labels, resource pack, and GPS permissions',
     close: 'Close',
     sectionTheme: 'Map Theme',
-    sectionPack: 'Real Minecraft Resource Pack (.zip)',
-    packLabel: 'Load custom block textures',
-    packDesc: 'Import your own Minecraft resource pack (.zip — Default, Faithful, etc.) to apply real block PNGs locally',
-    packLoaded: (name, count) => `Loaded: ${name} (${count} blocks)`,
-    packUploadBtn: 'Load ZIP',
+    sectionPack: 'Real Minecraft Resource Pack / Client (.zip · .jar)',
+    packLabel: 'Load official game textures locally',
+    packDesc: 'Select your own Minecraft client (.jar) or resource pack (.zip) to apply & save real PNG block textures locally (never uploaded)',
+    packLoaded: (name, count) => `Loaded & saved: ${name} (${count} blocks)`,
+    packUploadBtn: 'Load ZIP / JAR',
     packLoading: 'Loading...',
     packResetBtn: 'Reset',
     sectionDisplay: 'Display & Guidance',
@@ -373,7 +373,7 @@ export function SettingsPage({
                   ref={fileInputRef}
                   id="input-resource-pack"
                   type="file"
-                  accept=".zip,application/zip"
+                  accept=".zip,.jar,application/zip,application/java-archive"
                   style={{ display: 'none' }}
                   onChange={(e) => {
                     const file = e.target.files?.[0];

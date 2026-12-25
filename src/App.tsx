@@ -8,7 +8,10 @@ import { CarPlayView } from './components/CarPlayView';
 import { WeatherOverlay } from './components/WeatherOverlay';
 import { getThemeList, getThemePack } from './textures/themePacks';
 import {
+  clearSavedResourcePack,
   loadMinecraftResourcePackZip,
+  loadSavedResourcePack,
+  saveResourcePackFile,
   type LoadedResourcePack,
 } from './textures/resourcePackLoader';
 import {
@@ -730,27 +733,39 @@ export default function App() {
     );
   }, [is3D, t, showToast]);
 
+  // Auto-restore locally saved Minecraft .zip/.jar resource pack on startup
+  useEffect(() => {
+    let cancelled = false;
+    loadSavedResourcePack().then((pack) => {
+      if (pack && !cancelled) setCustomPack(pack);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleUploadResourcePack = useCallback(
     async (file: File) => {
       setLoadingPack(true);
       try {
         const pack = await loadMinecraftResourcePackZip(file);
         setCustomPack(pack);
+        void saveResourcePackFile(file);
         const msgByLocale: Record<Locale, string> = {
-          ko: `리소스팩 적용됨: ${pack.name} (${pack.matchedBlocks}종 블록)`,
-          en: `Resource pack loaded: ${pack.name} (${pack.matchedBlocks} blocks)`,
-          ja: `リソースパック適用: ${pack.name} (${pack.matchedBlocks}種)`,
-          zh: `已加载材质包: ${pack.name} (${pack.matchedBlocks} 种方块)`,
+          ko: `리소스팩 적용·저장됨: ${pack.name} (${pack.matchedBlocks}종 블록)`,
+          en: `Resource pack loaded & saved: ${pack.name} (${pack.matchedBlocks} blocks)`,
+          ja: `リソースパック適用・保存: ${pack.name} (${pack.matchedBlocks}種)`,
+          zh: `已加载并保存材质包: ${pack.name} (${pack.matchedBlocks} 种方块)`,
         };
         showToast(msgByLocale[locale]);
       } catch (err: any) {
         const noTex = err?.message === 'NO_MINECRAFT_TEXTURES';
         const errByLocale: Record<Locale, string> = noTex
           ? {
-              ko: 'ZIP 내부에서 마인크래프트 블록 텍스처를 찾지 못했습니다 (textures/block/*.png)',
-              en: 'No Minecraft block textures found in ZIP (textures/block/*.png)',
-              ja: 'ZIP内にマイクラブロックテクスチャが見つかりません (textures/block/*.png)',
-              zh: 'ZIP 中未找到 Minecraft 方块贴图 (textures/block/*.png)',
+              ko: '파일 내부에서 마인크래프트 블록 텍스처를 찾지 못했습니다 (textures/block/*.png)',
+              en: 'No Minecraft block textures found in archive (textures/block/*.png)',
+              ja: 'ファイル内にマイクラブロックテクスチャが見つかりません (textures/block/*.png)',
+              zh: '文件中未找到 Minecraft 方块贴图 (textures/block/*.png)',
             }
           : {
               ko: `리소스팩 불러오기 실패: ${err?.message || '알 수 없는 오류'}`,
@@ -768,6 +783,7 @@ export default function App() {
 
   const handleResetResourcePack = useCallback(() => {
     setCustomPack(null);
+    void clearSavedResourcePack();
     const msgByLocale: Record<Locale, string> = {
       ko: '기본 블록 텍스처로 복원되었습니다',
       en: 'Restored default block textures',

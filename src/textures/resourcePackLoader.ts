@@ -67,6 +67,18 @@ const BLOCK_MAPPINGS: BlockMappingRule[] = [
   { target: 'roofHospital', candidates: ['white_concrete', 'snow', 'quartz_block_top'] },
   { target: 'roofMetal', candidates: ['iron_block', 'polished_basalt_side', 'gray_concrete'] },
   { target: 'roofCopper', candidates: ['oxidized_copper', 'weathered_copper', 'prismarine_bricks'] },
+
+  // Authentic Minecraft Villager Village Blocks
+  { target: 'villageWallPlains', candidates: ['oak_planks', 'planks_oak'] },
+  { target: 'villageWallWhite', candidates: ['white_terracotta', 'stripped_birch_log', 'calcite', 'birch_planks'] },
+  { target: 'villageWallCobble', candidates: ['cobblestone', 'mossy_cobblestone'] },
+  { target: 'villageWallSand', candidates: ['smooth_sandstone', 'sandstone', 'cut_sandstone'] },
+  { target: 'villageRoofOak', candidates: ['oak_planks', 'planks_oak'] },
+  { target: 'villageRoofSpruce', candidates: ['spruce_planks', 'planks_spruce'] },
+  { target: 'villageRoofCobble', candidates: ['cobblestone', 'stone_bricks'] },
+  { target: 'villageRoofHay', candidates: ['hay_block_side', 'hay_block_top'] },
+  { target: 'villageRoofSand', candidates: ['cut_sandstone', 'sandstone_top', 'sandstone'] },
+  { target: 'villageRoofSnow', candidates: ['snow', 'powder_snow'] },
 ];
 
 function parseHexRgb(hex: string): [number, number, number] {
@@ -216,11 +228,78 @@ export async function loadMinecraftResourcePackZip(file: File): Promise<LoadedRe
     throw new Error('NO_MINECRAFT_TEXTURES');
   }
 
-  const cleanName = file.name.replace(/\.zip$/i, '');
+  const cleanName = file.name.replace(/\.(zip|jar)$/i, '');
   return {
     name: cleanName,
     matchedBlocks,
     overrides,
     animatedOverrides,
   };
+}
+
+const IDB_NAME = 'craftnavi_resource_pack_db';
+const IDB_STORE = 'packs';
+const IDB_KEY = 'active_pack';
+
+function openPackDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveResourcePackFile(file: File): Promise<void> {
+  try {
+    const buf = await file.arrayBuffer();
+    const db = await openPackDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put({ name: file.name, buffer: buf }, IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore IDB quota or private-mode errors
+  }
+}
+
+export async function loadSavedResourcePack(): Promise<LoadedResourcePack | null> {
+  try {
+    const db = await openPackDB();
+    const record = await new Promise<{ name: string; buffer: ArrayBuffer } | undefined>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    if (!record?.buffer || !record?.name) return null;
+    const file = new File([record.buffer], record.name);
+    return await loadMinecraftResourcePackZip(file);
+  } catch {
+    return null;
+  }
+}
+
+export async function clearSavedResourcePack(): Promise<void> {
+  try {
+    const db = await openPackDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore
+  }
 }
