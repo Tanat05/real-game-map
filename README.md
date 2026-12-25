@@ -18,7 +18,9 @@
   - OpenFreeMap 벡터 타일 + 한글 글리프 (`name:ko` 우선)
   - 국내 주요 명소 즉시 검색 + Nominatim(`countrycodes=kr`, `ko`) + Photon 폴백
   - Valhalla 한국어(`ko-KR`, `auto`/`pedestrian`/`bicycle`) 경로 탐색 + OSRM 자동 폴백
-  - 주행 시뮬레이션(`1x`/`2x`/`4x`, 일시정지, 한국어 TTS 음성 안내), 실시간 GPS 안내, 국내 주요 명소 워프
+  - 주행 시뮬레이션(`1x`/`2x`/`4x`, 일시정지, 다국어 TTS 음성 안내), 실시간 GPS 안내, 국내 주요 명소 워프
+- **다국어 지원 (한국어 · English · 日本語 · 中文)**
+  - 우측 상단 언어 선택 버튼(`KO` / `EN` / `JA` / `ZH`)으로 UI, 3D 지도 라벨(`name:ko`/`name:en`/`name:ja`/`name:zh`), 장소 검색, Valhalla 경로 안내 언어, 음성 안내(TTS) 언어를 한 번에 전환 (브라우저 언어 자동 감지 및 `localStorage` 저장)
 - **네이티브 앱(iOS/Android) 확장 대비**
   - `capacitor.config.ts` 및 `src/services/platform.ts` 추상화 계층 적용
 

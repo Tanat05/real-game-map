@@ -1,3 +1,4 @@
+import { LOCALE_MAP, type Locale } from '../i18n/translations';
 import type {
   Coordinates,
   ManeuverIcon,
@@ -108,7 +109,6 @@ export function interpolateAlongRoute(
     return { lng: coords[last][0], lat: coords[last][1], bearing };
   }
 
-  // Binary search segment containing distanceMeters
   let lo = 0;
   let hi = cumulative.length - 2;
   while (lo <= hi) {
@@ -225,7 +225,55 @@ function mapOsrmManeuver(type: string, modifier?: string): ManeuverIcon {
   }
 }
 
-function translateOsrmToKorean(type: string, modifier?: string, name?: string): string {
+function translateOsrmManeuver(
+  type: string,
+  modifier: string | undefined,
+  name: string | undefined,
+  locale: Locale,
+): string {
+  if (locale === 'en') {
+    const road = name ? ` onto ${name}` : '';
+    if (type === 'depart') return `Depart${name ? ` on ${name}` : ''}`;
+    if (type === 'arrive') return 'Arrive at destination';
+    if (type === 'roundabout' || type === 'rotary') return `Take roundabout${road}`;
+    if (modifier === 'uturn') return 'Make a U-turn';
+    if (modifier === 'sharp left') return `Sharp left${road}`;
+    if (modifier === 'left') return `Turn left${road}`;
+    if (modifier === 'slight left') return `Keep left${road}`;
+    if (modifier === 'sharp right') return `Sharp right${road}`;
+    if (modifier === 'right') return `Turn right${road}`;
+    if (modifier === 'slight right') return `Keep right${road}`;
+    return name ? `Continue on ${name}` : 'Continue straight';
+  }
+  if (locale === 'ja') {
+    const road = name ? `${name}へ` : '';
+    if (type === 'depart') return `${name ? `${name}で` : ''}出発`;
+    if (type === 'arrive') return '目的地に到着しました';
+    if (type === 'roundabout' || type === 'rotary') return `ロータリーから${road}進む`;
+    if (modifier === 'uturn') return 'Uターンしてください';
+    if (modifier === 'sharp left') return `大きく左折して${road}進む`;
+    if (modifier === 'left') return `左折して${road}進む`;
+    if (modifier === 'slight left') return `左方向へ${road}進む`;
+    if (modifier === 'sharp right') return `大きく右折して${road}進む`;
+    if (modifier === 'right') return `右折して${road}進む`;
+    if (modifier === 'slight right') return `右方向へ${road}進む`;
+    return road ? `${road}直進` : 'そのまま直進';
+  }
+  if (locale === 'zh') {
+    const road = name ? `进入${name}` : '';
+    if (type === 'depart') return `${name ? `沿${name}` : ''}出发`;
+    if (type === 'arrive') return '已到达目的地';
+    if (type === 'roundabout' || type === 'rotary') return `驶出环岛${road}`;
+    if (modifier === 'uturn') return '请掉头';
+    if (modifier === 'sharp left') return `向左急转${road}`;
+    if (modifier === 'left') return `左转${road}`;
+    if (modifier === 'slight left') return `靠左行驶${road}`;
+    if (modifier === 'sharp right') return `向右急转${road}`;
+    if (modifier === 'right') return `右转${road}`;
+    if (modifier === 'slight right') return `靠右行驶${road}`;
+    return name ? `沿${name}直行` : '继续直行';
+  }
+
   const road = name ? `${name}(으)로 ` : '';
   if (type === 'depart') return `${road}출발합니다`;
   if (type === 'arrive') return '목적지에 도착했습니다';
@@ -244,9 +292,11 @@ async function fetchValhallaRoute(
   origin: PlaceResult,
   destination: PlaceResult,
   mode: TravelMode,
+  locale: Locale,
 ): Promise<RouteData> {
   const costing =
     mode === 'walking' ? 'pedestrian' : mode === 'cycling' ? 'bicycle' : 'auto';
+  const valhallaLang = LOCALE_MAP[locale].valhalla;
 
   const body = {
     locations: [
@@ -255,7 +305,7 @@ async function fetchValhallaRoute(
     ],
     costing,
     directions_options: {
-      language: 'ko-KR',
+      language: valhallaLang,
       units: 'kilometers',
     },
   };
@@ -272,7 +322,7 @@ async function fetchValhallaRoute(
   const data = await res.json();
   const leg = data?.trip?.legs?.[0];
   if (!leg || !leg.shape) {
-    throw new Error('Valhalla 경로 데이터가 비어 있습니다.');
+    throw new Error('Valhalla route data is empty.');
   }
 
   const geometry = decodePolyline6(leg.shape);
@@ -287,6 +337,15 @@ async function fetchValhallaRoute(
       ? data.trip.summary.time
       : totalMeters / (mode === 'walking' ? 1.3 : mode === 'cycling' ? 4.2 : 10);
 
+  const fallbackInstr =
+    locale === 'en'
+      ? 'Continue along the route'
+      : locale === 'ja'
+        ? 'そのまま進んでください'
+        : locale === 'zh'
+          ? '继续前行'
+          : '계속 진행하세요';
+
   const rawManeuvers = Array.isArray(leg.maneuvers) ? leg.maneuvers : [];
   const steps: RouteStep[] = rawManeuvers.map((m: any, idx: number) => {
     const startIdx = Math.max(0, Math.min(geometry.length - 1, m.begin_shape_index ?? 0));
@@ -300,7 +359,7 @@ async function fetchValhallaRoute(
 
     return {
       index: idx,
-      instruction: m.instruction || '계속 진행하세요',
+      instruction: m.instruction || fallbackInstr,
       streetName: street,
       distanceMeters: distMeters,
       durationSeconds: typeof m.time === 'number' ? m.time : 0,
@@ -329,6 +388,7 @@ async function fetchOsrmRoute(
   origin: PlaceResult,
   destination: PlaceResult,
   mode: TravelMode,
+  locale: Locale,
 ): Promise<RouteData> {
   const profile =
     mode === 'walking' ? 'foot' : mode === 'cycling' ? 'cycling' : 'driving';
@@ -340,7 +400,7 @@ async function fetchOsrmRoute(
   const data = await res.json();
   const route = data?.routes?.[0];
   if (!route?.geometry?.coordinates?.length) {
-    throw new Error('OSRM 경로를 찾지 못했습니다.');
+    throw new Error('OSRM route not found.');
   }
 
   const geometry: [number, number][] = route.geometry.coordinates;
@@ -355,10 +415,11 @@ async function fetchOsrmRoute(
     const loc = s.maneuver?.location ?? geometry[0];
     return {
       index: idx,
-      instruction: translateOsrmToKorean(
+      instruction: translateOsrmManeuver(
         s.maneuver?.type ?? 'continue',
         s.maneuver?.modifier,
         s.name,
+        locale,
       ),
       streetName: s.name || undefined,
       distanceMeters: dist,
@@ -388,12 +449,13 @@ export async function fetchRoute(
   origin: PlaceResult,
   destination: PlaceResult,
   mode: TravelMode,
+  locale: Locale = 'ko',
 ): Promise<RouteData> {
   try {
-    return await fetchValhallaRoute(origin, destination, mode);
+    return await fetchValhallaRoute(origin, destination, mode, locale);
   } catch (valhallaErr) {
-    console.warn('Valhalla 실패, OSRM으로 전환:', valhallaErr);
-    return await fetchOsrmRoute(origin, destination, mode);
+    console.warn('Valhalla failed, falling back to OSRM:', valhallaErr);
+    return await fetchOsrmRoute(origin, destination, mode, locale);
   }
 }
 

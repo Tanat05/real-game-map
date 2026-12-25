@@ -1,5 +1,6 @@
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import type { GameThemePack, TextureMap } from '../types/map';
+import type { Locale } from '../i18n/translations';
 import {
   createBeaconPinSprite,
   createPlayerArrowSprite,
@@ -60,14 +61,30 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   else map.addImage(SPRITE_PLAYER, playerImg, { pixelRatio: 2 });
 }
 
-const KO_NAME_EXPR: any = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+function nameExpr(locale: Locale): any {
+  if (locale === 'en') {
+    return ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']];
+  }
+  if (locale === 'ja') {
+    return ['coalesce', ['get', 'name:ja'], ['get', 'name']];
+  }
+  if (locale === 'zh') {
+    return ['coalesce', ['get', 'name:zh'], ['get', 'name:zh-Hans'], ['get', 'name']];
+  }
+  return ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+}
 
 /**
  * Generates a complete MapLibre GL StyleSpecification backed by OpenFreeMap
- * vector tiles (OpenMapTiles schema) and Hangul-capable Noto Sans glyphs.
+ * vector tiles (OpenMapTiles schema) and multilingual Noto Sans glyphs.
  */
-export function buildMapStyle(theme: GameThemePack, is3D: boolean): StyleSpecification {
+export function buildMapStyle(
+  theme: GameThemePack,
+  is3D: boolean,
+  locale: Locale = 'ko',
+): StyleSpecification {
   const p = theme.palette;
+  const KO_NAME_EXPR = nameExpr(locale);
 
   const layers: StyleSpecification['layers'] = [
     // --- BASE TERRAIN ---

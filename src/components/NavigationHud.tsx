@@ -3,7 +3,8 @@ import type {
   RouteData,
   SimulationSpeed,
 } from '../types/map';
-import { formatDistance, formatDuration, formatEta } from '../services/routing';
+import { formatDurationLocalized, TRANSLATIONS, type Locale } from '../i18n/translations';
+import { formatDistance, formatEta } from '../services/routing';
 import { SpeakerIcon, TurnIcon } from './PixelIcons';
 
 interface NavigationHudProps {
@@ -11,6 +12,7 @@ interface NavigationHudProps {
   liveNav: LiveNavState;
   simSpeed: SimulationSpeed;
   voiceEnabled: boolean;
+  locale: Locale;
   onToggleVoice: () => void;
   onChangeSpeed: (speed: SimulationSpeed) => void;
   onTogglePause: () => void;
@@ -23,12 +25,14 @@ export function NavigationHud({
   liveNav,
   simSpeed,
   voiceEnabled,
+  locale,
   onToggleVoice,
   onChangeSpeed,
   onTogglePause,
   onToggleFollow,
   onStop,
 }: NavigationHudProps) {
+  const t = TRANSLATIONS[locale];
   const isArrived = liveNav.status === 'arrived';
   const currentStep = route.steps[liveNav.currentStepIndex] ?? route.steps[0];
   const nextStep = route.steps[liveNav.currentStepIndex + 1];
@@ -36,7 +40,7 @@ export function NavigationHud({
   return (
     <section
       className={`mc-panel nav-hud ${isArrived ? 'arrived' : ''}`}
-      aria-label="실시간 내비게이션 안내"
+      aria-label={t.hudAria}
     >
       <div className="nav-hud-main">
         <div className="nav-hud-icon">
@@ -48,17 +52,17 @@ export function NavigationHud({
         <div className="nav-hud-copy">
           <div className="nav-hud-dist">
             {isArrived
-              ? '도착 완료!'
+              ? t.arrivedTitle
               : formatDistance(liveNav.distanceToNextTurn)}
           </div>
           <div className="nav-hud-instr">
             {isArrived
-              ? `${route.destination.name}에 도착했습니다.`
-              : currentStep?.instruction ?? '경로를 따라 이동하세요'}
+              ? t.arrivedDesc(route.destination.name)
+              : currentStep?.instruction ?? t.defaultInstruction}
           </div>
           {!isArrived && nextStep && (
             <div className="nav-hud-next">
-              다음: {nextStep.instruction}
+              {t.nextPrefix}: {nextStep.instruction}
             </div>
           )}
         </div>
@@ -66,12 +70,14 @@ export function NavigationHud({
 
       <div className="nav-hud-bar">
         <div className="nav-hud-stats">
-          <span>남은 {formatDistance(liveNav.remainingDistance)}</span>
+          <span>
+            {t.remainingPrefix} {formatDistance(liveNav.remainingDistance)}
+          </span>
           <span style={{ color: '#ffcf40' }}>
-            {formatDuration(liveNav.remainingSeconds)}
+            {formatDurationLocalized(liveNav.remainingSeconds, locale)}
           </span>
           <span style={{ color: '#b8b0a4', fontSize: 11.5 }}>
-            {formatEta(liveNav.remainingSeconds)} 도착
+            {formatEta(liveNav.remainingSeconds)}
           </span>
         </div>
 
@@ -95,7 +101,7 @@ export function NavigationHud({
                 className="mc-btn"
                 onClick={onTogglePause}
               >
-                {liveNav.status === 'paused' ? '재개' : '일시정지'}
+                {liveNav.status === 'paused' ? t.resume : t.pause}
               </button>
             </>
           )}
@@ -106,7 +112,7 @@ export function NavigationHud({
               className="mc-btn mc-btn-primary"
               onClick={onToggleFollow}
             >
-              내 위치
+              {t.followMe}
             </button>
           )}
 
@@ -115,8 +121,8 @@ export function NavigationHud({
             type="button"
             className="mc-btn"
             onClick={onToggleVoice}
-            title={voiceEnabled ? '음성 안내 끄기' : '음성 안내 켜기'}
-            aria-label={voiceEnabled ? '음성 안내 끄기' : '음성 안내 켜기'}
+            title={voiceEnabled ? t.voiceOffTitle : t.voiceOnTitle}
+            aria-label={voiceEnabled ? t.voiceOffTitle : t.voiceOnTitle}
           >
             <SpeakerIcon enabled={voiceEnabled} />
           </button>
@@ -127,7 +133,7 @@ export function NavigationHud({
             className="mc-btn mc-btn-danger"
             onClick={onStop}
           >
-            종료
+            {t.stopNav}
           </button>
         </div>
       </div>

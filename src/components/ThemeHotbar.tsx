@@ -1,10 +1,12 @@
 import type { GameThemePack, ThemeId } from '../types/map';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 import { Cube3DIcon, ThemeSwatchIcon } from './PixelIcons';
 
 interface ThemeHotbarProps {
   themes: GameThemePack[];
   activeThemeId: ThemeId;
   is3D: boolean;
+  locale: Locale;
   onSelectTheme: (id: ThemeId) => void;
   onToggle3D: () => void;
 }
@@ -13,31 +15,35 @@ export function ThemeHotbar({
   themes,
   activeThemeId,
   is3D,
+  locale,
   onSelectTheme,
   onToggle3D,
 }: ThemeHotbarProps) {
-  const activeTheme = themes.find((t) => t.id === activeThemeId) ?? themes[0];
+  const t = TRANSLATIONS[locale];
+  const activeTheme = themes.find((th) => th.id === activeThemeId) ?? themes[0];
+  const activeText = t.themes[activeTheme.id];
 
   return (
-    <div className="hotbar-container" aria-label="텍스처 팩 핫바">
+    <div className="hotbar-container" aria-label={t.hotbarAria}>
       <div className="hotbar-toast">
-        {activeTheme.name} · {is3D ? '3D 블록뷰' : '2D 평면뷰'}
+        {activeText.name} · {is3D ? t.view3D : t.view2D}
       </div>
-      <div className="hotbar" role="toolbar" aria-label="게임 텍스처 테마 선택">
+      <div className="hotbar" role="toolbar" aria-label={t.hotbarAria}>
         {themes.map((theme) => {
           const isActive = theme.id === activeThemeId;
+          const thText = t.themes[theme.id];
           return (
             <button
               key={theme.id}
               id={`hotbar-theme-${theme.id}`}
               type="button"
               className={`hotbar-slot ${isActive ? 'active' : ''}`}
-              title={`${theme.name} (단축키 ${theme.slotNumber}) — ${theme.description}`}
+              title={`${thText.name} (${t.hotkeyPrefix} ${theme.slotNumber}) — ${thText.description}`}
               onClick={() => onSelectTheme(theme.id)}
             >
               <span className="slot-key">{theme.slotNumber}</span>
               <ThemeSwatchIcon themeId={theme.id} />
-              <span className="slot-label">{theme.shortName}</span>
+              <span className="slot-label">{thText.shortName}</span>
             </button>
           );
         })}
@@ -48,12 +54,12 @@ export function ThemeHotbar({
           id="hotbar-toggle-3d"
           type="button"
           className={`hotbar-slot ${is3D ? 'active' : ''}`}
-          title="3D 블록 / 2D 지도 시점 전환 (단축키 5)"
+          title={t.toggle3DTitle}
           onClick={onToggle3D}
         >
           <span className="slot-key">5</span>
           <Cube3DIcon active={is3D} />
-          <span className="slot-label">{is3D ? '3D ON' : '2D MAP'}</span>
+          <span className="slot-label">{is3D ? t.view3DShort : t.view2DShort}</span>
         </button>
       </div>
     </div>

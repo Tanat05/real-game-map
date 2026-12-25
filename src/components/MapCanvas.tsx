@@ -17,6 +17,7 @@ import {
 import { reverseGeocode } from '../services/geocoding';
 import { haversineMeters } from '../services/routing';
 import { buildModularBuildingGeoJSON } from '../map/modularBuildings';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 
 export interface MapCanvasHandle {
   flyTo(coords: Coordinates, zoom?: number, pitch?: number, bearing?: number): void;
@@ -31,6 +32,7 @@ export interface MapCanvasHandle {
 interface MapCanvasProps {
   theme: GameThemePack;
   is3D: boolean;
+  locale: Locale;
   origin: PlaceResult | null;
   destination: PlaceResult | null;
   route: RouteData | null;
@@ -297,6 +299,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     {
       theme,
       is3D,
+      locale,
       origin,
       destination,
       route,
@@ -318,6 +321,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const latestRef = useRef({
       theme,
       is3D,
+      locale,
       origin,
       destination,
       route,
@@ -330,6 +334,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     latestRef.current = {
       theme,
       is3D,
+      locale,
       origin,
       destination,
       route,
@@ -421,12 +426,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     useEffect(() => {
       if (!containerRef.current || mapRef.current) return;
 
-      const initialKey = `${latestRef.current.theme.id}:${latestRef.current.is3D ? '3d' : '2d'}`;
+      const initialKey = `${latestRef.current.theme.id}:${latestRef.current.is3D ? '3d' : '2d'}:${latestRef.current.locale}`;
       appliedStyleKeyRef.current = initialKey;
 
       const map = new maplibregl.Map({
         container: containerRef.current,
-        style: buildMapStyle(latestRef.current.theme, latestRef.current.is3D),
+        style: buildMapStyle(latestRef.current.theme, latestRef.current.is3D, latestRef.current.locale),
         center: INITIAL_CENTER,
         zoom: 16.0,
         pitch: latestRef.current.is3D ? 56 : 0,
@@ -521,12 +526,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.on('click', async (e) => {
         const coords: Coordinates = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+        const loc = latestRef.current.locale;
+        const tr = TRANSLATIONS[loc];
         popupRef.current?.remove();
 
         const wrapper = document.createElement('div');
         const titleEl = document.createElement('div');
         titleEl.className = 'popup-title';
-        titleEl.textContent = '위치 확인 중...';
+        titleEl.textContent = tr.popupLoading;
 
         const addrEl = document.createElement('div');
         addrEl.className = 'popup-addr';
@@ -537,11 +544,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         const btnOrigin = document.createElement('button');
         btnOrigin.className = 'mc-btn mc-btn-emerald';
-        btnOrigin.textContent = '출발지';
+        btnOrigin.textContent = tr.popupOriginBtn;
 
         const btnDest = document.createElement('button');
         btnDest.className = 'mc-btn mc-btn-danger';
-        btnDest.textContent = '도착지';
+        btnDest.textContent = tr.popupDestBtn;
 
         actionsEl.appendChild(btnOrigin);
         actionsEl.appendChild(btnDest);
@@ -551,7 +558,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         let resolvedPlace: PlaceResult = {
           id: `pin-${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`,
-          name: '선택 위치',
+          name: tr.popupDefaultTitle,
           address: `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`,
           coords,
           source: 'pin',
@@ -572,7 +579,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           popup.remove();
         });
 
-        const place = await reverseGeocode(coords);
+        const place = await reverseGeocode(coords, loc);
         resolvedPlace = place;
         titleEl.textContent = place.name;
         addrEl.textContent = place.address;
@@ -587,18 +594,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       };
     }, []);
 
-    // Hot-swap theme / 3D-2D style cleanly without losing route overlays
+    // Hot-swap theme / 3D-2D / language style cleanly without losing route overlays
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
-      const nextKey = `${theme.id}:${is3D ? '3d' : '2d'}`;
+      const nextKey = `${theme.id}:${is3D ? '3d' : '2d'}:${locale}`;
       if (appliedStyleKeyRef.current === nextKey) return;
 
       appliedStyleKeyRef.current = nextKey;
       styleReadyRef.current = false;
-      map.setStyle(buildMapStyle(theme, is3D), { diff: false });
+      map.setStyle(buildMapStyle(theme, is3D, locale), { diff: false });
       map.easeTo({ pitch: is3D ? 56 : 0, duration: 480 });
-    }, [theme, is3D]);
+    }, [theme, is3D, locale]);
 
     // Sync route, beacons, and live player position
     useEffect(() => {
@@ -629,6 +636,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       });
     }, [liveNav.position, liveNav.bearing, liveNav.followCamera, liveNav.status, is3D]);
 
-    return <div ref={containerRef} className="map-container" aria-label="크래프트내비 3D 지도" />;
+    return (
+      <div
+        ref={containerRef}
+        className="map-container"
+        aria-label={TRANSLATIONS[locale].mapAria}
+      />
+    );
   },
 );

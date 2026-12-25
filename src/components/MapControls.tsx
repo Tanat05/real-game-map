@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { WARP_PRESETS, type WarpPreset } from '../data/koreanLandmarks';
+import {
+  LANDMARK_I18N,
+  LOCALE_MAP,
+  LOCALE_OPTIONS,
+  TRANSLATIONS,
+  type Locale,
+} from '../i18n/translations';
 
 interface MapControlsProps {
   bearing: number;
+  locale: Locale;
+  onChangeLocale: (locale: Locale) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetNorth: () => void;
@@ -12,19 +21,27 @@ interface MapControlsProps {
 
 export function MapControls({
   bearing,
+  locale,
+  onChangeLocale,
   onZoomIn,
   onZoomOut,
   onResetNorth,
   onLocateMe,
   onWarp,
 }: MapControlsProps) {
+  const t = TRANSLATIONS[locale];
   const [warpOpen, setWarpOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const langRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setWarpOpen(false);
+      }
+      if (langRef.current && !langRef.current.contains(e.target as Node)) {
+        setLangOpen(false);
       }
     };
     document.addEventListener('mousedown', onClickOutside);
@@ -32,38 +49,89 @@ export function MapControls({
   }, []);
 
   return (
-    <div className="map-controls" aria-label="지도 컨트롤">
+    <div className="map-controls" aria-label={t.controlsAria}>
+      {/* Language Switcher */}
+      <div className="warp-wrap" ref={langRef}>
+        <button
+          id="btn-lang-menu"
+          type="button"
+          className="mc-btn warp-trigger"
+          onClick={() => {
+            setLangOpen((v) => !v);
+            setWarpOpen(false);
+          }}
+          title={t.langBtnTitle}
+          aria-label={t.langBtnTitle}
+        >
+          <span aria-hidden="true">🌐</span>
+          <span className="warp-trigger-label">{LOCALE_MAP[locale].short}</span>
+        </button>
+
+        {langOpen && (
+          <div className="mc-panel warp-menu" role="menu" aria-label={t.langMenuTitle}>
+            <div className="warp-menu-title">{t.langMenuTitle}</div>
+            {LOCALE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                id={`btn-lang-${opt.id}`}
+                type="button"
+                className="warp-item"
+                role="menuitem"
+                style={
+                  opt.id === locale
+                    ? { background: '#3d3832', borderColor: '#ffcf40' }
+                    : undefined
+                }
+                onClick={() => {
+                  onChangeLocale(opt.id);
+                  setLangOpen(false);
+                }}
+              >
+                <span>{opt.label}</span>
+                <span className="warp-badge">{opt.short}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Korea Quick Warp Menu */}
       <div className="warp-wrap" ref={wrapRef}>
         <button
           id="btn-warp-menu"
           type="button"
           className="mc-btn warp-trigger"
-          onClick={() => setWarpOpen((v) => !v)}
-          title="국내 주요 지역 바로 이동"
+          onClick={() => {
+            setWarpOpen((v) => !v);
+            setLangOpen(false);
+          }}
+          title={t.warpBtnTitle}
         >
           <span aria-hidden="true">⚡</span>
-          <span className="warp-trigger-label">국내 워프</span>
+          <span className="warp-trigger-label">{t.warpBtn}</span>
         </button>
 
         {warpOpen && (
-          <div className="mc-panel warp-menu" role="menu" aria-label="국내 명소 워프">
-            <div className="warp-menu-title">국내 주요 명소 이동</div>
-            {WARP_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="warp-item"
-                role="menuitem"
-                onClick={() => {
-                  onWarp(preset);
-                  setWarpOpen(false);
-                }}
-              >
-                <span>{preset.name}</span>
-                <span className="warp-badge">{preset.badge}</span>
-              </button>
-            ))}
+          <div className="mc-panel warp-menu" role="menu" aria-label={t.warpMenuTitle}>
+            <div className="warp-menu-title">{t.warpMenuTitle}</div>
+            {WARP_PRESETS.map((preset) => {
+              const meta = LANDMARK_I18N[preset.id]?.[locale];
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="warp-item"
+                  role="menuitem"
+                  onClick={() => {
+                    onWarp(preset);
+                    setWarpOpen(false);
+                  }}
+                >
+                  <span>{meta?.name ?? preset.name}</span>
+                  <span className="warp-badge">{meta?.badge ?? preset.badge}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -74,8 +142,8 @@ export function MapControls({
         type="button"
         className="mc-btn ctrl-btn"
         onClick={onResetNorth}
-        title="북쪽 정렬"
-        aria-label="나침반 북쪽 정렬"
+        title={t.compassTitle}
+        aria-label={t.compassTitle}
       >
         <span
           style={{
@@ -97,8 +165,8 @@ export function MapControls({
           type="button"
           className="mc-btn ctrl-btn"
           onClick={onZoomIn}
-          aria-label="확대"
-          title="확대"
+          aria-label={t.zoomInTitle}
+          title={t.zoomInTitle}
         >
           +
         </button>
@@ -107,8 +175,8 @@ export function MapControls({
           type="button"
           className="mc-btn ctrl-btn"
           onClick={onZoomOut}
-          aria-label="축소"
-          title="축소"
+          aria-label={t.zoomOutTitle}
+          title={t.zoomOutTitle}
         >
           −
         </button>
@@ -120,8 +188,8 @@ export function MapControls({
         type="button"
         className="mc-btn ctrl-btn"
         onClick={onLocateMe}
-        aria-label="내 위치"
-        title="현재 위치로 이동"
+        aria-label={t.locateMeTitle}
+        title={t.locateMeTitle}
       >
         ◎
       </button>

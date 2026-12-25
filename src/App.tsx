@@ -10,6 +10,13 @@ import {
   DEFAULT_ORIGIN,
   type WarpPreset,
 } from './data/koreanLandmarks';
+import {
+  detectInitialLocale,
+  localizePlace,
+  saveLocale,
+  TRANSLATIONS,
+  type Locale,
+} from './i18n/translations';
 import { platform, pushRecentPlace } from './services/platform';
 import {
   fetchRoute,
@@ -52,12 +59,19 @@ export default function App() {
   const mapRef = useRef<MapCanvasHandle | null>(null);
   const themes = useMemo(() => getThemeList(), []);
 
+  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
+  const t = TRANSLATIONS[locale];
+
   const [themeId, setThemeId] = useState<ThemeId>('minecraft-overworld');
   const [is3D, setIs3D] = useState(true);
   const theme = useMemo(() => getThemePack(themeId), [themeId]);
 
-  const [origin, setOrigin] = useState<PlaceResult | null>(DEFAULT_ORIGIN);
-  const [destination, setDestination] = useState<PlaceResult | null>(DEFAULT_DESTINATION);
+  const [origin, setOrigin] = useState<PlaceResult | null>(() =>
+    localizePlace(DEFAULT_ORIGIN, detectInitialLocale()),
+  );
+  const [destination, setDestination] = useState<PlaceResult | null>(() =>
+    localizePlace(DEFAULT_DESTINATION, detectInitialLocale()),
+  );
   const [mode, setMode] = useState<TravelMode>('driving');
   const [route, setRoute] = useState<RouteData | null>(null);
   const [isRouting, setIsRouting] = useState(false);
@@ -85,6 +99,12 @@ export default function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
+
+  // Keep <html lang> and document title synced with active locale
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = t.pageTitle;
+  }, [locale, t.pageTitle]);
 
   // Sync dynamic CSS theme accent variables
   useEffect(() => {
@@ -120,10 +140,17 @@ export default function App() {
   }, []);
 
   const handleFindRoute = useCallback(
-    async (overrideOrigin?: PlaceResult, overrideDest?: PlaceResult, overrideMode?: TravelMode) => {
+    async (
+      overrideOrigin?: PlaceResult,
+      overrideDest?: PlaceResult,
+      overrideMode?: TravelMode,
+      overrideLocale?: Locale,
+    ) => {
       const o = overrideOrigin ?? origin;
       const d = overrideDest ?? destination;
       const m = overrideMode ?? mode;
+      const loc = overrideLocale ?? locale;
+      const tr = TRANSLATIONS[loc];
       if (!o || !d) return;
 
       stopNavigation();
@@ -131,23 +158,35 @@ export default function App() {
       setRouteError(null);
 
       try {
-        const result = await fetchRoute(o, d, m);
+        const result = await fetchRoute(o, d, m, loc);
         setRoute(result);
         setRecentPlaces(pushRecentPlace(d));
         mapRef.current?.fitRoute(result);
-        showToast(
-          `${result.provider === 'valhalla' ? 'Valhalla 한국어' : 'OSRM'} 경로 안내가 준비되었습니다.`,
-        );
+        showToast(tr.toastRouteReady(result.provider));
       } catch (err: any) {
         setRoute(null);
-        setRouteError(
-          err?.message || '경로를 찾을 수 없습니다. 다른 출발지나 도착지를 선택해 주세요.',
-        );
+        setRouteError(err?.message || tr.toastRouteError);
       } finally {
         setIsRouting(false);
       }
     },
-    [origin, destination, mode, stopNavigation, showToast],
+    [origin, destination, mode, locale, stopNavigation, showToast],
+  );
+
+  const handleChangeLocale = useCallback(
+    (nextLocale: Locale) => {
+      setLocale(nextLocale);
+      saveLocale(nextLocale);
+      const nextOrigin = origin ? localizePlace(origin, nextLocale) : null;
+      const nextDest = destination ? localizePlace(destination, nextLocale) : null;
+      setOrigin(nextOrigin);
+      setDestination(nextDest);
+      showToast(TRANSLATIONS[nextLocale].langSwitched);
+      if (nextOrigin && nextDest && route) {
+        handleFindRoute(nextOrigin, nextDest, mode, nextLocale);
+      }
+    },
+    [origin, destination, route, mode, handleFindRoute, showToast],
   );
 
   const handleChangeMode = useCallback(
@@ -193,9 +232,9 @@ export default function App() {
     });
 
     if (voiceEnabled && firstStep?.instruction) {
-      platform.speakKorean(`안내를 시작합니다. ${firstStep.instruction}`);
+      platform.speak(t.simStartSpeech(firstStep.instruction), locale);
     }
-  }, [route, voiceEnabled]);
+  }, [route, voiceEnabled, t, locale]);
 
   const handleStartGpsNav = useCallback(async () => {
     if (!route) return;
@@ -230,7 +269,7 @@ export default function App() {
       });
 
       if (voiceEnabled) {
-        platform.speakKorean('실시간 GPS 안내를 시작합니다.');
+        platform.speak(t.gpsStartSpeech, locale);
       }
 
       gpsWatchRef.current = platform.watchPosition(
@@ -265,7 +304,7 @@ export default function App() {
           if (voiceEnabled && idx !== lastSpokenStepRef.current) {
             lastSpokenStepRef.current = idx;
             const instr = route.steps[idx]?.instruction;
-            if (instr) platform.speakKorean(instr);
+            if (instr) platform.speak(instr, locale);
           }
         },
         (err) => {
@@ -273,11 +312,9 @@ export default function App() {
         },
       );
     } catch (err: any) {
-      showToast(
-        `${err?.message || 'GPS를 사용할 수 없습니다.'} 주행 시뮬레이션을 이용해 보세요!`,
-      );
+      showToast(t.toastGpsFallback(err?.message || t.geoUnknown));
     }
-  }, [route, stopNavigation, voiceEnabled, showToast]);
+  }, [route, stopNavigation, voiceEnabled, showToast, t, locale]);
 
   // Smooth requestAnimationFrame simulation loop
   useEffect(() => {
@@ -286,9 +323,7 @@ export default function App() {
     const totalLen =
       route.cumulativeDistances[route.cumulativeDistances.length - 1] ||
       route.distanceMeters;
-    // Comfortable visual base speed (m/s) scaled by travel mode
-    const baseSpeed =
-      mode === 'walking' ? 22 : mode === 'cycling' ? 38 : 65;
+    const baseSpeed = mode === 'walking' ? 22 : mode === 'cycling' ? 38 : 65;
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -315,7 +350,7 @@ export default function App() {
 
       if (voiceEnabled && stepIdx !== lastSpokenStepRef.current && currentStep) {
         lastSpokenStepRef.current = stepIdx;
-        platform.speakKorean(currentStep.instruction);
+        platform.speak(currentStep.instruction, locale);
       }
 
       setLiveNav((prev) => ({
@@ -333,7 +368,7 @@ export default function App() {
 
       if (arrived) {
         if (voiceEnabled) {
-          platform.speakKorean(`${route.destination.name}에 도착했습니다.`);
+          platform.speak(t.arrivedSpeech(route.destination.name), locale);
         }
         return;
       }
@@ -343,9 +378,8 @@ export default function App() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [liveNav.status, route, mode, simSpeed, voiceEnabled]);
+  }, [liveNav.status, route, mode, simSpeed, voiceEnabled, locale, t]);
 
-  // Clean up GPS watch on unmount
   useEffect(() => {
     return () => {
       platform.clearWatch(gpsWatchRef.current);
@@ -355,25 +389,25 @@ export default function App() {
 
   const handleWarp = useCallback(
     (preset: WarpPreset) => {
+      const locPreset = localizePlace(preset, locale);
       mapRef.current?.flyTo(preset.coords, preset.zoom, is3D ? preset.pitch : 0, preset.bearing);
-      showToast(`${preset.name}(으)로 워프했습니다!`);
+      showToast(t.toastWarp(locPreset.name));
     },
-    [is3D, showToast],
+    [is3D, locale, t, showToast],
   );
 
   const handleLocateMe = useCallback(async () => {
     try {
       const pos = await platform.getCurrentPosition();
       mapRef.current?.flyTo(pos.coords, 16.2, is3D ? 55 : 0);
-      showToast('현재 위치로 이동했습니다.');
+      showToast(t.toastLocated);
     } catch (err: any) {
-      showToast(err?.message || '현재 위치를 찾을 수 없습니다.');
+      showToast(err?.message || t.toastLocateFail);
     }
-  }, [is3D, showToast]);
+  }, [is3D, t, showToast]);
 
   const isNavigating = liveNav.status !== 'idle';
 
-  // F3-style Minecraft coordinates (scaled from lat/lng around Seoul origin)
   const blockX = Math.round((viewport.lng - 126.9769) * 88000);
   const blockZ = Math.round((37.5712 - viewport.lat) * 111000);
 
@@ -383,17 +417,18 @@ export default function App() {
         ref={mapRef}
         theme={theme}
         is3D={is3D}
+        locale={locale}
         origin={origin}
         destination={destination}
         route={route}
         liveNav={liveNav}
         onSelectOrigin={(place) => {
           setOrigin(place);
-          showToast(`출발지: ${place.name}`);
+          showToast(t.toastOriginSet(place.name));
         }}
         onSelectDestination={(place) => {
           setDestination(place);
-          showToast(`도착지: ${place.name}`);
+          showToast(t.toastDestSet(place.name));
           if (origin) {
             handleFindRoute(origin, place, mode);
           }
@@ -417,6 +452,7 @@ export default function App() {
         recentPlaces={recentPlaces}
         activeStepIndex={liveNav.currentStepIndex}
         isNavigating={isNavigating}
+        locale={locale}
         onChangeOrigin={setOrigin}
         onChangeDestination={setDestination}
         onSwapPlaces={handleSwapPlaces}
@@ -439,6 +475,7 @@ export default function App() {
           liveNav={liveNav}
           simSpeed={simSpeed}
           voiceEnabled={voiceEnabled}
+          locale={locale}
           onToggleVoice={() => {
             setVoiceEnabled((v) => {
               if (v) platform.stopSpeech();
@@ -461,6 +498,8 @@ export default function App() {
 
       <MapControls
         bearing={viewport.bearing}
+        locale={locale}
+        onChangeLocale={handleChangeLocale}
         onZoomIn={() => mapRef.current?.zoomIn()}
         onZoomOut={() => mapRef.current?.zoomOut()}
         onResetNorth={() => mapRef.current?.resetNorth()}
@@ -472,6 +511,7 @@ export default function App() {
         themes={themes}
         activeThemeId={themeId}
         is3D={is3D}
+        locale={locale}
         onSelectTheme={setThemeId}
         onToggle3D={() => setIs3D((v) => !v)}
       />

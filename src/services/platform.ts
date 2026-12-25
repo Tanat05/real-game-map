@@ -1,4 +1,5 @@
 import type { Coordinates, PlaceResult } from '../types/map';
+import { LOCALE_MAP, type Locale } from '../i18n/translations';
 
 /**
  * Platform abstraction layer so CraftNavi can run identically on the web
@@ -22,7 +23,7 @@ export interface PlatformBridge {
     onError: (err: Error) => void,
   ): number | null;
   clearWatch(watchId: number | null): void;
-  speakKorean(text: string): void;
+  speak(text: string, locale?: Locale): void;
   stopSpeech(): void;
   loadRecents(): PlaceResult[];
   saveRecents(items: PlaceResult[]): void;
@@ -109,18 +110,22 @@ class WebPlatformBridge implements PlatformBridge {
     }
   }
 
-  speakKorean(text: string): void {
+  speak(text: string, locale: Locale = 'ko'): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
+      const bcp47 = LOCALE_MAP[locale].bcp47;
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ko-KR';
+      utterance.lang = bcp47;
       utterance.rate = 1.05;
       utterance.pitch = 1.0;
 
       const voices = window.speechSynthesis.getVoices();
-      const koVoice = voices.find((v) => v.lang.toLowerCase().startsWith('ko'));
-      if (koVoice) utterance.voice = koVoice;
+      const langPrefix = locale.toLowerCase();
+      const matchedVoice =
+        voices.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+      if (matchedVoice) utterance.voice = matchedVoice;
 
       window.speechSynthesis.speak(utterance);
     } catch {
