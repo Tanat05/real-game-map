@@ -174,7 +174,7 @@ export interface LiveNavState {
   followCamera: boolean;
 }
 
-export type BuildingStyleMode = 'blocks' | 'village';
+export type BuildingStyleMode = 'blocks' | 'village' | 'village-models';
 
 export interface MapDisplaySettings {
   showStoreNames: boolean;

@@ -528,19 +528,19 @@ export function SettingsPage({
                 </div>
                 <div className="settings-row-desc">
                   {locale === 'ko'
-                    ? '실제 건물을 블록으로 표현하거나 마인크래프트 주민 마을 스타일로 전환합니다'
+                    ? '1) 실제 블록 · 2) 주민마을 텍스처/변형 · 3) 주민마을 집 모델링 그대로 배치'
                     : locale === 'ja'
-                      ? '実在の建物をブロック表現するかマイクラの村人スタイルに切り替えます'
+                      ? '1) 実建築 · 2) 村テクスチャ変換 · 3) 村の建物モデル配置'
                       : locale === 'zh'
-                        ? '使用真实建筑方块风格或切换为 Minecraft 村庄建筑风格'
-                        : 'Choose realistic voxel buildings or cozy Minecraft Village houses'}
+                        ? '1) 真实方块 · 2) 村庄贴图改造 · 3) 村民房屋模型摆放'
+                        : '1) Realistic Blocks · 2) Village Textures · 3) Discrete Village House Models'}
                 </div>
               </div>
               <div className="seg-group" role="group" aria-label="Building Style Mode">
                 <button
                   id="btn-style-blocks"
                   type="button"
-                  className={`seg-btn ${displaySettings.buildingStyle !== 'village' ? 'active' : ''}`}
+                  className={`seg-btn ${displaySettings.buildingStyle === 'blocks' || !displaySettings.buildingStyle ? 'active' : ''}`}
                   onClick={() =>
                     onChangeDisplaySettings({ ...displaySettings, buildingStyle: 'blocks' })
                   }
@@ -562,12 +562,28 @@ export function SettingsPage({
                   }
                 >
                   {locale === 'ko'
-                    ? '주민 마을'
+                    ? '마을 텍스처'
                     : locale === 'ja'
-                      ? '村スタイル'
+                      ? '村テクスチャ'
                       : locale === 'zh'
-                        ? '村民村庄'
-                        : 'Village'}
+                        ? '村庄贴图'
+                        : 'Village Tex'}
+                </button>
+                <button
+                  id="btn-style-village-models"
+                  type="button"
+                  className={`seg-btn ${displaySettings.buildingStyle === 'village-models' ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeDisplaySettings({ ...displaySettings, buildingStyle: 'village-models' })
+                  }
+                >
+                  {locale === 'ko'
+                    ? '마을 모델'
+                    : locale === 'ja'
+                      ? '村モデル'
+                      : locale === 'zh'
+                        ? '村庄模型'
+                        : 'Models'}
                 </button>
               </div>
             </div>

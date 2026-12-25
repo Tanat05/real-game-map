@@ -485,8 +485,10 @@ export function buildModularBuildingGeoJSON(
     const baseTop = minHeight;
     const purpose = classifyBuildingPurpose(m, totalH, poiHints);
 
-    // --- AUTHENTIC MINECRAFT VILLAGER VILLAGE MODE (1:1 biome-aware Plains/Desert/Snowy/Taiga) ---
-    if (buildingStyle === 'village') {
+    // --- AUTHENTIC MINECRAFT VILLAGER VILLAGE MODES ---
+    // 'village'        = biome-aware village textures & stepped roofs on real building footprints
+    // 'village-models' = discrete blocky Villager Village structure models placed at each lot center
+    if (buildingStyle === 'village' || buildingStyle === 'village-models') {
       const biome = detectRegionBiome(m.cx, m.cy);
       let villageRoof: keyof TextureMap;
       let wallKey: keyof TextureMap;
@@ -532,6 +534,72 @@ export function buildModularBuildingGeoJSON(
                 : 'villageRoofCobble';
       }
 
+      const isChurch = purpose === 'worship' || purpose === 'skyscraper';
+
+      if (buildingStyle === 'village-models') {
+        // Build discrete axis-aligned Minecraft Village structure model scaled cleanly to the lot
+        const makeRect = (cx: number, cy: number, wM: number, hM: number): [number, number][] => {
+          const hw = wM * 0.5;
+          const hh = hM * 0.5;
+          return [
+            [cx - hw / m.mPerDegLng, cy - hh / M_PER_DEG_LAT],
+            [cx + hw / m.mPerDegLng, cy - hh / M_PER_DEG_LAT],
+            [cx + hw / m.mPerDegLng, cy + hh / M_PER_DEG_LAT],
+            [cx - hw / m.mPerDegLng, cy + hh / M_PER_DEG_LAT],
+            [cx - hw / m.mPerDegLng, cy - hh / M_PER_DEG_LAT],
+          ];
+        };
+
+        const lotSide = Math.max(4.8, Math.min(isChurch ? 13 : 11.5, Math.min(m.widthM, m.lengthM) * 0.86));
+        const rectW = isChurch ? lotSide * 0.82 : lotSide;
+        const rectH = isChurch ? lotSide * 1.08 : Math.min(lotSide * 1.22, 13.5);
+        const bodyRing = makeRect(m.cx, m.cy, rectW, rectH);
+
+        if (!is3D) {
+          pushFlat(flat2D, makeRect(m.cx, m.cy, rectW + 1.0, rectH + 1.0), villageRoof, purpose);
+          return;
+        }
+
+        const baseH = 1.2;
+        const wallH = isChurch ? 9.5 : purpose === 'school' ? 6.8 : purpose === 'industrial' ? 4.8 : 5.2;
+
+        // Cobblestone foundation + main plank/terracotta walls
+        pushPoly(walls, bodyRing, 'villageWallCobble', baseTop, baseTop + baseH);
+        pushPoly(walls, bodyRing, wallKey, baseTop + baseH, baseTop + baseH + wallH);
+
+        // 4 Corner oak log pillars (authentic Minecraft cottage silhouette)
+        if (!isChurch && rectW >= 5.5) {
+          const px = (rectW * 0.5) / m.mPerDegLng;
+          const py = (rectH * 0.5) / M_PER_DEG_LAT;
+          for (const sx of [-1, 1]) {
+            for (const sy of [-1, 1]) {
+              const pillar = makeRect(m.cx + sx * px, m.cy + sy * py, 0.9, 0.9);
+              pushPoly(walls, pillar, 'roofWood', baseTop, baseTop + baseH + wallH + 0.2);
+            }
+          }
+        }
+
+        // Pitched stepped Minecraft stair roof (3 tiers with overhanging eaves)
+        const roofBase = baseTop + baseH + wallH;
+        if (isChurch) {
+          pushPoly(roofs, makeRect(m.cx, m.cy, rectW + 0.8, rectH + 0.8), 'villageRoofCobble', roofBase, roofBase + 1.1);
+          const towerW = Math.max(3.6, rectW * 0.56);
+          const towerRing = makeRect(m.cx, m.cy - (rectH * 0.16) / M_PER_DEG_LAT, towerW, towerW);
+          pushPoly(walls, towerRing, 'villageWallCobble', roofBase + 1.1, roofBase + 7.2);
+          pushPoly(roofs, makeRect(m.cx, m.cy - (rectH * 0.16) / M_PER_DEG_LAT, towerW + 0.6, towerW + 0.6), 'villageRoofCobble', roofBase + 7.2, roofBase + 8.4);
+        } else {
+          pushPoly(roofs, makeRect(m.cx, m.cy, rectW + 1.2, rectH + 1.2), villageRoof, roofBase, roofBase + 1.0);
+          pushPoly(roofs, makeRect(m.cx, m.cy, rectW * 0.72, rectH + 0.8), villageRoof, roofBase + 1.0, roofBase + 2.05);
+          pushPoly(roofs, makeRect(m.cx, m.cy, Math.max(1.4, rectW * 0.36), rectH + 0.6), villageRoof, roofBase + 2.05, roofBase + 3.0);
+          // Blacksmith chimney
+          if (purpose === 'industrial') {
+            const chim = makeRect(m.cx + (rectW * 0.28) / m.mPerDegLng, m.cy, 1.3, 1.3);
+            pushPoly(walls, chim, 'villageWallCobble', roofBase + 1.0, roofBase + 4.4);
+          }
+        }
+        return;
+      }
+
       // 2D mode displays the EXACT same authentic Minecraft village roof texture!
       if (!is3D) {
         pushFlat(flat2D, ring, villageRoof, purpose);
@@ -539,7 +607,6 @@ export function buildModularBuildingGeoJSON(
       }
 
       // Scale heights down toward authentic cozy Minecraft Village proportions (1–2 stories + church tower)
-      const isChurch = purpose === 'worship' || purpose === 'skyscraper';
       const vHeight = isChurch
         ? Math.min(20, Math.max(11, totalH * 0.42))
         : Math.min(10.5, Math.max(5.8, totalH * 0.44));
