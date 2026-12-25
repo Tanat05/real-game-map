@@ -59,14 +59,12 @@ function makeBox(
   cy: number,
   widthM: number,
   lengthM: number,
-  degAngle = 0,
+  _degAngle = 0,
 ): [number, number][] {
+  // Keep all custom Minecraft landmark blocks strictly axis-aligned (North-South / East-West)
   const mPerDegLng = M_PER_DEG_LAT * Math.cos((cy * Math.PI) / 180);
   const hw = lengthM * 0.5;
   const hh = widthM * 0.5;
-  const rad = (degAngle * Math.PI) / 180;
-  const c = Math.cos(rad);
-  const s = Math.sin(rad);
   const pts: [number, number][] = [
     [-hw, -hh],
     [hw, -hh],
@@ -75,8 +73,8 @@ function makeBox(
     [-hw, -hh],
   ];
   return pts.map(([lx, ly]) => [
-    cx + (lx * c - ly * s) / mPerDegLng,
-    cy + (lx * s + ly * c) / M_PER_DEG_LAT,
+    cx + lx / mPerDegLng,
+    cy + ly / M_PER_DEG_LAT,
   ]);
 }
 
@@ -157,8 +155,8 @@ export function appendCustomLandmarks(
         [15, 252, 272],
       ];
       for (const [size, b, h] of tiers) {
-        pushExtrude(walls, makeBox(cx, cy, size, size, rot), 'wallTower', b, h);
-        pushExtrude(roofs, makeBox(cx, cy, size + 1.2, size + 1.2, rot), 'roofQuartz', h - 1.2, h + 0.6);
+        pushExtrude(walls, makeBox(cx, cy, size, size, rot), 'wallTower', b, h - 1.2);
+        pushExtrude(roofs, makeBox(cx, cy, size + 1.0, size + 1.0, rot), 'roofQuartz', h - 1.2, h);
       }
       // Iconic split-crown glowing top
       const mPerDegLng = M_PER_DEG_LAT * Math.cos((cy * Math.PI) / 180);
@@ -338,8 +336,8 @@ export function appendCustomLandmarks(
         [4, 264, 286, 'wallBrick'],
       ];
       for (const [size, b, h, key] of bands) {
-        pushExtrude(walls, makeBox(cx, cy, size, size, 15), key, b, h);
-        pushExtrude(roofs, makeBox(cx, cy, size + 1, size + 1, 15), 'roofQuartz', h - 0.8, h + 0.5);
+        pushExtrude(walls, makeBox(cx, cy, size, size, 15), key, b, h - 1.0);
+        pushExtrude(roofs, makeBox(cx, cy, size + 1, size + 1, 15), 'roofQuartz', h - 1.0, h);
       }
       pushExtrude(roofs, makeBox(cx, cy, 4.5, 4.5, 15), 'roofBeacon', 286, 298);
     } else {

@@ -100,7 +100,7 @@ export function buildMapStyle(
       filter: ['==', ['get', 'class'], 'farmland'],
       paint: {
         'fill-pattern': texId('farmland'),
-        'fill-opacity': 0.95,
+        'fill-opacity': 1,
       },
     },
     {
@@ -111,6 +111,7 @@ export function buildMapStyle(
       filter: ['==', ['get', 'class'], 'sand'],
       paint: {
         'fill-pattern': texId('sand'),
+        'fill-opacity': 1,
       },
     },
     {
@@ -121,7 +122,7 @@ export function buildMapStyle(
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
       paint: {
         'fill-pattern': texId('residential'),
-        'fill-opacity': 0.72,
+        'fill-opacity': 1,
       },
     },
     {
@@ -132,7 +133,7 @@ export function buildMapStyle(
       filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail', 'school', 'university', 'college', 'hospital']]],
       paint: {
         'fill-pattern': texId('commercial'),
-        'fill-opacity': 0.78,
+        'fill-opacity': 1,
       },
     },
     {
@@ -143,7 +144,7 @@ export function buildMapStyle(
       filter: ['in', ['get', 'class'], ['literal', ['industrial', 'railway', 'quarry']]],
       paint: {
         'fill-pattern': texId('industrial'),
-        'fill-opacity': 0.85,
+        'fill-opacity': 1,
       },
     },
     {
@@ -154,7 +155,7 @@ export function buildMapStyle(
       filter: ['in', ['get', 'class'], ['literal', ['grass', 'wetland']]],
       paint: {
         'fill-pattern': texId('grassWild'),
-        'fill-opacity': 0.92,
+        'fill-opacity': 1,
       },
     },
     {
@@ -165,6 +166,7 @@ export function buildMapStyle(
       filter: ['==', ['get', 'class'], 'wood'],
       paint: {
         'fill-pattern': texId('forest'),
+        'fill-opacity': 1,
       },
     },
     {
@@ -174,7 +176,7 @@ export function buildMapStyle(
       'source-layer': 'park',
       paint: {
         'fill-pattern': texId('park'),
-        'fill-opacity': 0.85,
+        'fill-opacity': 1,
       },
     },
     {

@@ -177,13 +177,13 @@ function buildOrientedBox(
   cy: number,
   widthM: number,
   lengthM: number,
-  theta: number,
+  _theta: number,
   mPerDegLng: number,
 ): [number, number][] {
-  const hw = lengthM * 0.5;
-  const hh = widthM * 0.5;
-  const cosT = Math.cos(theta);
-  const sinT = Math.sin(theta);
+  // Strictly axis-aligned (North-South / East-West) like Minecraft's voxel grid
+  const side = Math.max(2, Math.min(widthM, lengthM));
+  const hw = side * 0.5;
+  const hh = side * 0.5;
   const corners: [number, number][] = [
     [-hw, -hh],
     [hw, -hh],
@@ -191,11 +191,10 @@ function buildOrientedBox(
     [-hw, hh],
     [-hw, -hh],
   ];
-  return corners.map(([lx, ly]) => {
-    const wx = lx * cosT - ly * sinT;
-    const wy = lx * sinT + ly * cosT;
-    return [cx + wx / mPerDegLng, cy + wy / M_PER_DEG_LAT];
-  });
+  return corners.map(([lx, ly]) => [
+    cx + lx / mPerDegLng,
+    cy + ly / M_PER_DEG_LAT,
+  ]);
 }
 
 function pushPoly(

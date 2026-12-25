@@ -131,7 +131,7 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     seed: s + 3,
   });
 
-  // Townhouse / Villa: Red brick masonry + stone sills + neat windows
+  // Townhouse / Villa: Red brick masonry + stone sills + neat 2×2 square windows
   const wallBrick = new PixelGrid(32);
   wallBrick.bricks(cfg.brickColors, cfg.brickMortar, s + 4, 8, 4, cfg.brickHighlight);
   drawModularWall(wallBrick, {
@@ -145,9 +145,9 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     glintColor: cfg.glintColor,
     glassDark: cfg.glassDark,
     rows: 2,
-    cols: 3,
+    cols: 2,
     winW: 4,
-    winH: 5,
+    winH: 4,
     pilasterWidth: 2,
     slabHeight: 2,
     litChance: cfg.litChance,
@@ -155,7 +155,7 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     seed: s + 5,
   });
 
-  // Civic / Palace Hall: Stone/plaster walls + classical column pilasters
+  // Civic / Palace Hall: Stone/plaster walls + classical column pilasters (2×2 square grid)
   const wallHall = new PixelGrid(32);
   wallHall.bricks(cfg.hallColors, cfg.hallMortar, s + 6, 8, 8, cfg.hallHighlight);
   drawModularWall(wallHall, {
@@ -169,11 +169,11 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     glintColor: cfg.glintColor,
     glassDark: cfg.glassDark,
     rows: 2,
-    cols: 4,
-    winW: 3,
-    winH: 5,
+    cols: 2,
+    winW: 4,
+    winH: 4,
     pilasterWidth: 2,
-    slabHeight: 3,
+    slabHeight: 2,
     litChance: cfg.litChance,
     litColors: cfg.litColors,
     seed: s + 7,
@@ -254,8 +254,8 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     glassDark: cfg.glassDark,
     rows: 2,
     cols: 2,
-    winW: 8,
-    winH: 5,
+    winW: 6,
+    winH: 6,
     pilasterWidth: 2,
     slabHeight: 2,
     litChance: isNight ? 0.72 : isNether ? 0.65 : 0.0,
@@ -271,7 +271,7 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     wallShop.rect(x, 17, 1, 1, stripe ? '#751f19' : '#c4bdb0');
   }
 
-  // Hospital: bright crisp clinical white quartz/plaster facade
+  // Hospital: bright crisp clinical white quartz/plaster facade (4×4 square grid)
   const wallHospital = new PixelGrid(32);
   wallHospital.fill(isNight ? '#384354' : isNether ? '#473d40' : '#f2f5f7');
   drawModularWall(wallHospital, {
@@ -286,7 +286,7 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     glassDark: '#2c7794',
     rows: 4,
     cols: 4,
-    winW: 4,
+    winW: 3,
     winH: 3,
     pilasterWidth: 2,
     slabHeight: 2,
@@ -295,7 +295,7 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     seed: s + 23,
   });
 
-  // School: warm classic red/ochre academic brick facade
+  // School: warm classic red/ochre academic brick facade (2×2 square grid)
   const wallSchool = new PixelGrid(32);
   wallSchool.bricks(
     isNight
@@ -318,10 +318,10 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     glassColors: cfg.glassColors,
     glintColor: cfg.glintColor,
     glassDark: cfg.glassDark,
-    rows: 3,
-    cols: 4,
+    rows: 2,
+    cols: 2,
     winW: 4,
-    winH: 5,
+    winH: 4,
     pilasterWidth: 2,
     slabHeight: 2,
     litChance: isNight ? 0.35 : 0.0,
