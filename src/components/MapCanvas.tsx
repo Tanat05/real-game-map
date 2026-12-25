@@ -20,6 +20,7 @@ import { reverseGeocode } from '../services/geocoding';
 import { haversineMeters } from '../services/routing';
 import { buildModularBuildingGeoJSON } from '../map/modularBuildings';
 import { buildVoxelRoadGeoJSON } from '../map/voxelWorld';
+import { ThreeVoxelBuildingLayer } from '../map/threeVoxelLayer';
 import type { BuildingGroup } from '../map/koreanLandmarkBuildings';
 import {
   splitBuildingsByRouteOcclusion,
@@ -619,6 +620,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const styleReadyRef = useRef(false);
     const appliedStyleKeyRef = useRef<string>('');
     const buildingGroupsRef = useRef<BuildingGroup[]>([]);
+    const threeVoxelRef = useRef<ThreeVoxelBuildingLayer | null>(null);
     const lastOcclusionSigRef = useRef<string>('');
     const lastOcclusionRunRef = useRef<number>(0);
     const lastPassedSyncRef = useRef<number>(0);
@@ -999,11 +1001,29 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         lastBuildRef.zoom = map.getZoom();
         lastBuildRef.time = performance.now();
 
-        if (is3DMode) {
+        const useThree3D =
+          is3DMode &&
+          latestRef.current.displaySettings.showBuildings &&
+          (latestRef.current.displaySettings.mapSource ?? 'openfreemap') === 'openfreemap';
+
+        if (useThree3D && threeVoxelRef.current) {
+          // Render REAL 3D Three.js Minecraft voxel cubes (zero flat wallpapered extrusions!)
+          buildingGroupsRef.current = [];
+          lastOcclusionSigRef.current = 'three-3d';
+          wallsSrc.setData(emptyFC());
+          roofsSrc.setData(emptyFC());
+          ghostWallsSrc.setData(emptyFC());
+          ghostRoofsSrc.setData(emptyFC());
+          flatSrc.setData(emptyFC());
+          threeVoxelRef.current.setEnabled(true);
+          threeVoxelRef.current.rebuildFromMap(buildingStyle);
+        } else if (is3DMode) {
+          threeVoxelRef.current?.setEnabled(false);
           buildingGroupsRef.current = groups;
           flatSrc.setData(emptyFC());
           applyOcclusionSplit(map, true);
         } else {
+          threeVoxelRef.current?.setEnabled(false);
           buildingGroupsRef.current = [];
           lastOcclusionSigRef.current = 'empty-2d';
           wallsSrc.setData(emptyFC());
@@ -1072,6 +1092,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         lastBuildRef.time = 0;
         registerThemeTextures(map, latestRef.current.theme);
         syncOverlays(map);
+        if (!map.getLayer('craft-three-voxels')) {
+          const voxelLayer = new ThreeVoxelBuildingLayer(latestRef.current.theme);
+          threeVoxelRef.current = voxelLayer;
+          const beforeId = map.getLayer('water-name-label')
+            ? 'water-name-label'
+            : map.getLayer('place-neighbourhood-label')
+              ? 'place-neighbourhood-label'
+              : undefined;
+          map.addLayer(voxelLayer, beforeId);
+        }
         scheduleModularRebuild(120);
       });
 
@@ -1236,6 +1266,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (appliedStyleKeyRef.current === nextKey) {
         if (styleReadyRef.current) {
           registerThemeTextures(map, theme);
+          threeVoxelRef.current?.syncTheme(theme);
           map.triggerRepaint();
         }
         return;

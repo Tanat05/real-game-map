@@ -928,8 +928,8 @@ export function buildMapStyle(
         ['>', ['coalesce', ['get', 'render_height'], 10], 22],
         '#4c5563',
         ['>', ['coalesce', ['get', 'render_height'], 10], 13],
-        '#443934',
-        '#3a312c',
+        '#8a7042',
+        '#6e5a38',
       ]
     : [
         'case',
@@ -941,6 +941,99 @@ export function buildMapStyle(
         '#c7a690',
         '#b58d72',
       ];
+
+  // --- NIGHT LIGHTING & CITY GLOW (Torch / Lantern / Streetlamp Illumination) ---
+  if (theme.id === 'minecraft-night') {
+    layers.push(
+      // 1. Zoomed-out metropolitan / town warm light dome (visible even at z4–z14 before buildings load!)
+      {
+        id: 'night-city-glow',
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+        minzoom: 3,
+        maxzoom: 15.5,
+        filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'suburb', 'quarter']]],
+        paint: {
+          'circle-color': '#ffbe55',
+          'circle-blur': 1.0,
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            4, ['match', ['get', 'class'], 'city', 22, 'town', 12, 7],
+            9, ['match', ['get', 'class'], 'city', 68, 'town', 38, 'suburb', 26, 18],
+            13, ['match', ['get', 'class'], 'city', 120, 'town', 75, 'suburb', 54, 38],
+          ],
+          'circle-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            4, 0.34,
+            10, 0.28,
+            13.5, 0.16,
+            15.2, 0,
+          ],
+        },
+      },
+      // 2. Warm urban landuse glow (commercial/residential blocks glow softly at night)
+      {
+        id: 'night-urban-glow',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'landuse',
+        minzoom: 8,
+        maxzoom: 16.5,
+        filter: ['in', ['get', 'class'], ['literal', ['residential', 'commercial', 'retail', 'industrial', 'suburb']]],
+        paint: {
+          'fill-color': '#ffca6b',
+          'fill-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            8, 0.18,
+            12, 0.16,
+            14.5, 0.10,
+            16.2, 0.04,
+          ],
+        },
+      },
+      // 3. Streetlamp / glowstone road illumination along highways & main avenues
+      {
+        id: 'night-road-glow',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 8,
+        filter: [
+          'all',
+          ['!=', ['get', 'brunnel'], 'tunnel'],
+          ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary']]],
+        ],
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': '#ffb84d',
+          'line-blur': ['interpolate', ['linear'], ['zoom'], 8, 3, 14, 7, 17, 11],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.5, 13, 8, 16, 18, 18, 28],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.28, 13, 0.34, 17, 0.26],
+        },
+      },
+      // 4. Warm Minecraft lantern pools around shops, restaurants, and landmarks at street level
+      {
+        id: 'night-poi-lantern-glow',
+        type: 'circle',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        minzoom: 14.2,
+        paint: {
+          'circle-color': '#ffd166',
+          'circle-blur': 0.9,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14.2, 10, 16.5, 22, 18, 34],
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.18, 15.5, 0.32],
+        },
+      },
+    );
+  }
 
   if (is3D) {
     // Low-zoom (z12.0 - 14.6): crisp solid-color footprints (no giant stretched textures!)
