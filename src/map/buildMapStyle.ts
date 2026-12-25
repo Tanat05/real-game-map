@@ -66,8 +66,6 @@ export function texLodExpr(key: keyof TextureMap): any {
   return [
     'step',
     ['zoom'],
-    `${base}__z14`,
-    15,
     `${base}__z15`,
     16,
     `${base}__z16`,
@@ -79,8 +77,7 @@ export function texLodExpr(key: keyof TextureMap): any {
 }
 
 function registerZoomTiers(map: MapLibreMap, id: string, imgData: ImageData): void {
-  // z < 15: ratio 32 | z 15–16: ratio 16 | z 16–17: ratio 8 | z 17–18: ratio 4 | z >= 18: ratio 2
-  setPatternImage(map, `${id}__z14`, imgData, 32);
+  // Safe power-of-2 ratios (16 → 8 → 4 → 2); never use 32 (2px slot) to avoid WebGL atlas bleed
   setPatternImage(map, `${id}__z15`, imgData, 16);
   setPatternImage(map, `${id}__z16`, imgData, 8);
   setPatternImage(map, id, imgData, 4);
@@ -92,10 +89,22 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   for (const key of keys) {
     const id = texId(key);
     const imgData = theme.textures[key];
-    registerZoomTiers(map, id, imgData);
+    // Road, rail, and bridge patterns use a single safe pixelRatio: 4 image
+    if (
+      key === 'roadHighway' ||
+      key === 'roadPrimary' ||
+      key === 'roadMinor' ||
+      key === 'roadPath' ||
+      key === 'rail' ||
+      key === 'bridgeDeck'
+    ) {
+      setPatternImage(map, id, imgData, 4);
+    } else {
+      registerZoomTiers(map, id, imgData);
+    }
   }
 
-  // Register authentic 2D Minecraft Map item textures at matching integer zoom tiers
+  // Register authentic 2D Minecraft Map item textures at safe zoom tiers
   const map2dTextures = create2DMapTextures();
   for (const [id, imgData] of Object.entries(map2dTextures)) {
     registerZoomTiers(map, id, imgData);
@@ -216,8 +225,6 @@ export function buildMapStyle(
   const lodPat = (id: string): any => [
     'step',
     ['zoom'],
-    `${id}__z14`,
-    15,
     `${id}__z15`,
     16,
     `${id}__z16`,
@@ -471,7 +478,40 @@ export function buildMapStyle(
         'line-dasharray': [3, 3],
       },
     },
-    // --- AEROWAYS ---
+  ];
+
+  const roadPatternOpacity: any = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    15.8,
+    0,
+    16.8,
+    0.85,
+  ];
+  const roadHighwayColor = use2DMapItem
+    ? '#6f6f6f'
+    : theme.isDark
+      ? '#30343d'
+      : '#4a4f57';
+  const roadPrimaryColor = use2DMapItem
+    ? '#b8b8b8'
+    : theme.isDark
+      ? '#454b56'
+      : '#666d78';
+  const roadMinorColor = use2DMapItem
+    ? '#c4c4c4'
+    : theme.isDark
+      ? '#505661'
+      : '#7a808a';
+  const roadPathColor = use2DMapItem
+    ? '#d9cba0'
+    : theme.isDark
+      ? '#5c4e38'
+      : '#9c8662';
+
+  // --- AEROWAYS ---
+  layers.push(
     {
       id: 'aeroway-runway',
       type: 'line',
@@ -479,7 +519,7 @@ export function buildMapStyle(
       'source-layer': 'aeroway',
       filter: ['==', ['get', 'class'], 'runway'],
       paint: {
-        'line-pattern': lodPat(texId('roadHighway')),
+        'line-color': roadHighwayColor,
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 28],
       },
     },
@@ -494,12 +534,12 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': p.roadCasing,
-        'line-opacity': 0.45,
+        'line-opacity': 0.42,
         'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2, 16, 4.5, 18, 9],
       },
     },
     {
-      id: 'road-path-fill',
+      id: 'road-path-base',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
@@ -507,11 +547,25 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': lodPat(texId('roadPath')),
+        'line-color': roadPathColor,
         'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.4, 16, 3.2, 18, 6.8],
       },
     },
-    // --- TUNNELS (Underground roads rendered dashed & muted so they remain clearly visible) ---
+    {
+      id: 'road-path-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 15.8,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadPath'),
+        'line-opacity': roadPatternOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.8, 3.0, 16, 3.2, 18, 6.8],
+      },
+    },
+    // --- TUNNELS (Underground roads rendered softly dashed so they never clash with surface roads) ---
     {
       id: 'road-tunnel-casing',
       type: 'line',
@@ -521,8 +575,8 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
         'line-color': '#2b3038',
-        'line-opacity': 0.72,
-        'line-dasharray': [2.2, 1.4],
+        'line-opacity': 0.48,
+        'line-dasharray': [1.8, 1.6],
         'line-width': [
           'interpolate',
           ['linear'],
@@ -544,8 +598,8 @@ export function buildMapStyle(
       filter: ['all', ['==', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-color': '#555d6b',
-        'line-opacity': 0.58,
+        'line-color': '#49505c',
+        'line-opacity': 0.42,
         'line-width': [
           'interpolate',
           ['linear'],
@@ -573,7 +627,7 @@ export function buildMapStyle(
       },
     },
     {
-      id: 'road-minor-fill',
+      id: 'road-minor-base',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
@@ -581,8 +635,22 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': lodPat(texId('roadMinor')),
+        'line-color': roadMinorColor,
         'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.1, 15, 4.4, 17, 10, 19, 20],
+      },
+    },
+    {
+      id: 'road-minor-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 15.8,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadMinor'),
+        'line-opacity': roadPatternOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.8, 6.6, 17, 10, 19, 20],
       },
     },
     // --- ROADS: ARTERIAL (secondary / tertiary / primary) ---
@@ -599,15 +667,29 @@ export function buildMapStyle(
       },
     },
     {
-      id: 'road-primary-fill',
+      id: 'road-primary-base',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': lodPat(texId('roadPrimary')),
+        'line-color': roadPrimaryColor,
         'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 12, 3.2, 15, 10.2, 17, 20.5, 19, 38],
+      },
+    },
+    {
+      id: 'road-primary-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 15.8,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadPrimary'),
+        'line-opacity': roadPatternOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.8, 14.3, 17, 20.5, 19, 38],
       },
     },
     {
@@ -638,15 +720,29 @@ export function buildMapStyle(
       },
     },
     {
-      id: 'road-highway-fill',
+      id: 'road-highway-base',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': lodPat(texId('roadHighway')),
+        'line-color': roadHighwayColor,
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 3.2, 13, 7.6, 15, 14.5, 17, 26.5, 19, 46],
+      },
+    },
+    {
+      id: 'road-highway-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 15.8,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadHighway'),
+        'line-opacity': roadPatternOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.8, 19.3, 17, 26.5, 19, 46],
       },
     },
     {
@@ -658,12 +754,12 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
       paint: {
         'line-color': p.highwayLineMark,
-        'line-opacity': 0.9,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 1.8],
+        'line-opacity': 0.88,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 2],
         'line-dasharray': [2.2, 2.2],
       },
     },
-    // --- BRIDGES (Class-accurate widths so minor roads & footpaths never render overly thick) ---
+    // --- BRIDGES (Class-accurate widths, crisp road surface matching standard roads) ---
     {
       id: 'road-bridge-casing',
       type: 'line',
@@ -722,7 +818,7 @@ export function buildMapStyle(
       filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-pattern': lodPat(texId('roadPrimary')),
+        'line-color': roadPrimaryColor,
         'line-width': [
           'interpolate',
           ['linear'],
@@ -770,18 +866,18 @@ export function buildMapStyle(
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      minzoom: 11,
+      minzoom: 12,
       filter: [
         'all',
         ['!=', ['get', 'brunnel'], 'tunnel'],
         ['==', ['get', 'class'], 'rail'],
       ],
       paint: {
-        'line-pattern': lodPat(texId('rail')),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 7, 18, 13],
+        'line-pattern': texId('rail'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 3.5, 15, 7, 18, 13],
       },
     },
-  ];
+  );
 
   // --- BUILDINGS (Clean color-coded LOD footprints at far zoom; crisp modular 3D/2D voxels at close zoom) ---
   const bldgLowColor: any = theme.isDark

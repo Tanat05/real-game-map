@@ -101,13 +101,16 @@ function mapCapacitorPerm(raw?: string, coarse?: string): LocationPermissionStat
 function mapGeoError(err: GeolocationPositionError | { code?: number | string; message?: string }): Error {
   const code = err?.code;
   const msg = String(err?.message ?? '').toLowerCase();
-  if (code === 1 || code === 'PERMISSION_DENIED' || msg.includes('denied') || msg.includes('permission')) {
-    return new Error('위치 권한이 차단/거부되었습니다. 브라우저 주소창 또는 기기 설정에서 허용해 주세요.');
+  if (code === 1 || code === 'PERMISSION_DENIED') {
+    return new Error('위치 권한이 차단/거부되었습니다. 브라우저 주소창 자물쇠(또는 기기 설정)에서 허용해 주세요.');
+  }
+  if (msg.includes('location services') || msg.includes('disabled')) {
+    return new Error('기기의 위치 서비스(GPS)가 꺼져 있습니다. 위치 기능을 켜고 다시 시도해 주세요.');
   }
   if (code === 3 || code === 'TIMEOUT' || msg.includes('timeout')) {
     return new Error('위치 확인 시간이 초과되었습니다. GPS 신호가 잘 잡히는 곳에서 다시 시도해 주세요.');
   }
-  return new Error('현재 위치를 확인할 수 없습니다. 기기의 위치 서비스(GPS)가 켜져 있는지 확인해 주세요.');
+  return new Error('현재 위치를 확인할 수 없습니다. 브라우저/기기 위치 설정을 확인하거나 IP 기반 위치를 사용해 주세요.');
 }
 
 class HybridPlatformBridge implements PlatformBridge {
@@ -163,7 +166,7 @@ class HybridPlatformBridge implements PlatformBridge {
         });
         return mapCapacitorPerm(req.location, req.coarseLocation);
       } catch {
-        return 'denied';
+        return 'prompt';
       }
     }
 

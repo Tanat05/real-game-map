@@ -40,6 +40,7 @@ import {
   type WeatherKind,
 } from './services/environment';
 import { detectRegionBiome, REGION_PROFILES } from './map/regionalStyle';
+import { fetchIpLocation } from './services/ipLocation';
 import {
   DEFAULT_DISPLAY_SETTINGS,
   type LiveNavState,
@@ -212,12 +213,8 @@ export default function App() {
     });
   }, []);
 
-  const [origin, setOrigin] = useState<PlaceResult | null>(() =>
-    localizePlace(DEFAULT_ORIGIN, detectInitialLocale()),
-  );
-  const [destination, setDestination] = useState<PlaceResult | null>(() =>
-    localizePlace(DEFAULT_DESTINATION, detectInitialLocale()),
-  );
+  const [origin, setOrigin] = useState<PlaceResult | null>(null);
+  const [destination, setDestination] = useState<PlaceResult | null>(null);
   const [mode, setMode] = useState<TravelMode>('driving');
   const [route, setRoute] = useState<RouteData | null>(null);
   const [isRouting, setIsRouting] = useState(false);
@@ -297,11 +294,10 @@ export default function App() {
   }, []);
 
   const [gpsPromptDismissed, setGpsPromptDismissed] = useState(false);
+  const userDraggedRef = useRef(false);
 
-  // Check GPS permission and listen for live changes.
-  // On native apps, OS dialog pops up immediately. On web browsers, modern Chrome/Safari
-  // suppress unprompted geolocation requests on mount, so we show an explicit permission
-  // banner whose button calls navigator.geolocation.getCurrentPosition() synchronously on click.
+  // Check GPS permission, listen for live changes, and center the initial map
+  // on exact GPS (if granted / native) or free IP geolocation fallback.
   useEffect(() => {
     if (autoPromptedRef.current) return;
     autoPromptedRef.current = true;
@@ -311,14 +307,18 @@ export default function App() {
       if (!cancelled) setGpsPermission(state);
     });
 
+    const centerViaIp = async () => {
+      const ipLoc = await fetchIpLocation();
+      if (cancelled || !ipLoc || userDraggedRef.current) return;
+      mapRef.current?.flyTo(ipLoc.coords, 14.5, is3D ? 48 : 0);
+    };
+
     (async () => {
       const state = await platform.queryLocationPermission();
       if (cancelled) return;
       setGpsPermission(state);
 
-      if (state === 'unavailable' || state === 'denied') return;
-
-      if (platform.isNativeApp()) {
+      if (platform.isNativeApp() && state !== 'unavailable' && state !== 'denied') {
         const next = state === 'granted' ? 'granted' : await platform.requestLocationPermission();
         if (cancelled) return;
         setGpsPermission(next);
@@ -331,11 +331,16 @@ export default function App() {
                   ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
                   : prev,
               );
+              if (!userDraggedRef.current) {
+                mapRef.current?.flyTo(pos.coords, 16.0, is3D ? 55 : 0);
+              }
             }
+            return;
           } catch {
-            // Permission is granted; user can tap My Location when ready
+            // Fall through to IP centering
           }
         }
+        await centerViaIp();
         return;
       }
 
@@ -348,10 +353,17 @@ export default function App() {
               ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
               : prev,
           );
+          if (!userDraggedRef.current) {
+            mapRef.current?.flyTo(pos.coords, 16.0, is3D ? 55 : 0);
+          }
+          return;
         } catch {
-          // User can tap My Location anytime
+          // Fall through to IP centering
         }
       }
+
+      // Immediately show user's approximate region based on IP while waiting for GPS consent
+      await centerViaIp();
     })();
 
     return () => {
@@ -796,6 +808,7 @@ export default function App() {
         }}
         onViewportChange={setViewport}
         onUserDragMap={() => {
+          userDraggedRef.current = true;
           if (liveNav.followCamera && isNavigating) {
             setLiveNav((prev) => ({ ...prev, followCamera: false }));
           }

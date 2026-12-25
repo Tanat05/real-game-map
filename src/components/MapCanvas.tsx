@@ -199,8 +199,6 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-pattern': [
             'step',
             ['zoom'],
-            ['concat', ['get', 'tex'], '__z14'],
-            15,
             ['concat', ['get', 'tex'], '__z15'],
             16,
             ['concat', ['get', 'tex'], '__z16'],
@@ -323,8 +321,6 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
   const modularPatternExpr: any = [
     'step',
     ['zoom'],
-    ['concat', ['get', 'tex'], '__z14'],
-    15,
     ['concat', ['get', 'tex'], '__z15'],
     16,
     ['concat', ['get', 'tex'], '__z16'],
@@ -1193,7 +1189,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
                 ? Math.floor(tick / 3) % frames.length
                 : tick % frames.length;
             map.updateImage(id, frames[frameIdx]);
-            for (const suffix of ['__z14', '__z15', '__z16', '__z18']) {
+            for (const suffix of ['__z15', '__z16', '__z18']) {
               if (map.hasImage(`${id}${suffix}`)) {
                 map.updateImage(`${id}${suffix}`, frames[frameIdx]);
               }
