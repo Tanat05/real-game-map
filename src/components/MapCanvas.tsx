@@ -280,7 +280,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     '#b5b8bd',
   ];
 
-  // Solid-color 3D extrusion LOD (z14.2–15.4) so rising boxes never show giant warped windows
+  // Solid-color 3D extrusion LOD (z14.2–14.6) strictly below textured layers to prevent z-fighting
   if (!map.getLayer('craft-modular-walls-lod')) {
     map.addLayer(
       {
@@ -288,7 +288,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         type: 'fill-extrusion',
         source: SRC_MODULAR_WALLS,
         minzoom: MODULAR_MIN_ZOOM,
-        maxzoom: 15.5,
+        maxzoom: 14.6,
         paint: {
           'fill-extrusion-color': solidColorFromTex,
           'fill-extrusion-base': lodBaseExpr,
@@ -307,7 +307,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         type: 'fill-extrusion',
         source: SRC_MODULAR_ROOFS,
         minzoom: MODULAR_MIN_ZOOM,
-        maxzoom: 15.5,
+        maxzoom: 14.6,
         paint: {
           'fill-extrusion-color': solidColorFromTex,
           'fill-extrusion-base': lodBaseExpr,
@@ -319,16 +319,6 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
       beforeBuildingsLabel,
     );
   }
-
-  const extrusionTexOpacity: any = [
-    'interpolate',
-    ['linear'],
-    ['zoom'],
-    14.6,
-    0,
-    15.3,
-    1,
-  ];
 
   const modularPatternExpr: any = [
     'step',
@@ -355,7 +345,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-extrusion-pattern': modularPatternExpr,
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
-          'fill-extrusion-opacity': extrusionTexOpacity,
+          'fill-extrusion-opacity': 1,
           'fill-extrusion-vertical-gradient': true,
         },
       },
@@ -373,7 +363,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-extrusion-pattern': modularPatternExpr,
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
-          'fill-extrusion-opacity': extrusionTexOpacity,
+          'fill-extrusion-opacity': 1,
           'fill-extrusion-vertical-gradient': false,
         },
       },
