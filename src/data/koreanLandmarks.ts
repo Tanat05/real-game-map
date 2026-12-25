@@ -144,6 +144,47 @@ export const KOREAN_LANDMARKS: PlaceResult[] = [
     coords: { lng: 126.4928, lat: 33.5066 },
     source: 'landmark',
   },
+  // --- Global Iconic Landmarks ---
+  {
+    id: 'lm-tokyo-tower',
+    name: '도쿄 타워',
+    address: '일본 도쿄도 미나토구 시바코엔 4-2-8',
+    category: '랜드마크',
+    coords: { lng: 139.7454, lat: 35.6586 },
+    source: 'landmark',
+  },
+  {
+    id: 'lm-eiffel-tower',
+    name: '파리 에펠탑',
+    address: '프랑스 파리 샹드마르스 광장',
+    category: '랜드마크',
+    coords: { lng: 2.2945, lat: 48.8584 },
+    source: 'landmark',
+  },
+  {
+    id: 'lm-empire-state',
+    name: '뉴욕 엠파이어 스테이트',
+    address: '미국 뉴욕 맨해튼 350 5th Ave',
+    category: '초고층',
+    coords: { lng: -73.9857, lat: 40.7484 },
+    source: 'landmark',
+  },
+  {
+    id: 'lm-big-ben',
+    name: '런던 빅벤',
+    address: '영국 런던 웨스트민스터',
+    category: '랜드마크',
+    coords: { lng: -0.1246, lat: 51.5007 },
+    source: 'landmark',
+  },
+  {
+    id: 'lm-sydney-opera',
+    name: '시드니 오페라하우스',
+    address: '호주 시드니 베넬롱 포인트',
+    category: '랜드마크',
+    coords: { lng: 151.2153, lat: -33.8568 },
+    source: 'landmark',
+  },
 ];
 
 export const WARP_PRESETS: WarpPreset[] = [
@@ -162,32 +203,11 @@ export const WARP_PRESETS: WarpPreset[] = [
     bearing: 18,
   },
   {
-    ...KOREAN_LANDMARKS[2],
-    badge: '서울',
-    zoom: 15.8,
-    pitch: 54,
-    bearing: -20,
-  },
-  {
-    ...KOREAN_LANDMARKS[4],
-    badge: '서울',
-    zoom: 16.2,
-    pitch: 54,
-    bearing: 8,
-  },
-  {
     ...KOREAN_LANDMARKS[5],
     badge: '초고층',
     zoom: 15.6,
     pitch: 62,
     bearing: -35,
-  },
-  {
-    ...KOREAN_LANDMARKS[11],
-    badge: '경기',
-    zoom: 15.9,
-    pitch: 55,
-    bearing: 0,
   },
   {
     ...KOREAN_LANDMARKS[14],
@@ -197,11 +217,39 @@ export const WARP_PRESETS: WarpPreset[] = [
     bearing: 28,
   },
   {
-    ...KOREAN_LANDMARKS[16],
-    badge: '제주',
-    zoom: 14.5,
-    pitch: 48,
-    bearing: 0,
+    ...KOREAN_LANDMARKS[17], // 도쿄 타워
+    badge: '도쿄',
+    zoom: 15.8,
+    pitch: 60,
+    bearing: 15,
+  },
+  {
+    ...KOREAN_LANDMARKS[18], // 에펠탑
+    badge: '파리',
+    zoom: 15.8,
+    pitch: 60,
+    bearing: -35,
+  },
+  {
+    ...KOREAN_LANDMARKS[19], // 엠파이어 스테이트
+    badge: '뉴욕',
+    zoom: 15.7,
+    pitch: 60,
+    bearing: 25,
+  },
+  {
+    ...KOREAN_LANDMARKS[20], // 빅벤
+    badge: '런던',
+    zoom: 15.9,
+    pitch: 58,
+    bearing: -15,
+  },
+  {
+    ...KOREAN_LANDMARKS[21], // 시드니 오페라하우스
+    badge: '시드니',
+    zoom: 15.5,
+    pitch: 54,
+    bearing: 20,
   },
 ];
 

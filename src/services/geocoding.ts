@@ -70,12 +70,11 @@ export async function searchKoreanPlaces(
 
   let remoteMatches: PlaceResult[] = [];
 
-  // Primary: Nominatim constrained to South Korea with requested language
+  // Primary: Nominatim worldwide search with requested language
   try {
     const params = new URLSearchParams({
       format: 'json',
       'accept-language': locale,
-      countrycodes: 'kr',
       limit: '6',
       addressdetails: '1',
       q: trimmed,
@@ -124,23 +123,21 @@ export async function searchKoreanPlaces(
       if (res.ok) {
         const data = await res.json();
         const features = Array.isArray(data?.features) ? data.features : [];
-        remoteMatches = features
-          .filter((f: any) => !f?.properties?.countrycode || f.properties.countrycode === 'KR')
-          .map((f: any, idx: number): PlaceResult => {
-            const props = f.properties || {};
-            const [lng, lat] = f.geometry?.coordinates || [126.978, 37.5665];
-            const addressParts = [props.state, props.city, props.district, props.street]
-              .filter(Boolean)
-              .join(' ');
-            return {
-              id: `pho-${props.osm_id ?? idx}`,
-              name: props.name || addressParts || trimmed,
-              address: addressParts || props.country || 'South Korea',
-              category: props.osm_value,
-              coords: { lng, lat },
-              source: 'photon',
-            };
-          });
+        remoteMatches = features.map((f: any, idx: number): PlaceResult => {
+          const props = f.properties || {};
+          const [lng, lat] = f.geometry?.coordinates || [126.978, 37.5665];
+          const addressParts = [props.state, props.city, props.district, props.street]
+            .filter(Boolean)
+            .join(' ');
+          return {
+            id: `pho-${props.osm_id ?? idx}`,
+            name: props.name || addressParts || trimmed,
+            address: addressParts || props.country || '',
+            category: props.osm_value,
+            coords: { lng, lat },
+            source: 'photon',
+          };
+        });
       }
     } catch {
       // Return local matches only

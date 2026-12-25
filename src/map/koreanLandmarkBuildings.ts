@@ -31,6 +31,11 @@ export const CUSTOM_LANDMARK_ZONES: LandmarkZone[] = [
   { id: 'gwanghwamun-gate', lng: 126.9768, lat: 37.5759, radiusMeters: 26 },
   { id: 'sungnyemun', lng: 126.9753, lat: 37.5599, radiusMeters: 26 },
   { id: 'building-63', lng: 126.9403, lat: 37.5194, radiusMeters: 44 },
+  // Global iconic landmarks
+  { id: 'eiffel-tower', lng: 2.2945, lat: 48.8584, radiusMeters: 62 },
+  { id: 'tokyo-tower', lng: 139.7454, lat: 35.6586, radiusMeters: 45 },
+  { id: 'empire-state', lng: -73.9857, lat: 40.7484, radiusMeters: 52 },
+  { id: 'big-ben', lng: -0.1246, lat: 51.5007, radiusMeters: 24 },
 ];
 
 export function isInsideLandmarkZone(lng: number, lat: number): boolean {
@@ -269,6 +274,123 @@ export function appendCustomLandmarks(
     } else {
       pushFlat(flat2D, makeBox(cx, cy, 38, 66, rot), 'wallGoldTower');
       pushFlat(flat2D, makeBox(cx, cy, 16, 38, rot), 'roofBeacon');
+    }
+  }
+
+  // 7. 파리 에펠탑 (Eiffel Tower) — Iron lattice base + 2 decks + tapered spire + beacon
+  if (inBounds(2.2945, 48.8584)) {
+    const cx = 2.2945;
+    const cy = 48.8584;
+    const rot = 42;
+    if (is3D) {
+      // 4 massive corner iron legs
+      const mPerDegLng = M_PER_DEG_LAT * Math.cos((cy * Math.PI) / 180);
+      const rad = (rot * Math.PI) / 180;
+      const c = Math.cos(rad);
+      const s = Math.sin(rad);
+      for (const [lx, ly] of [
+        [-28, -28],
+        [28, -28],
+        [28, 28],
+        [-28, 28],
+      ]) {
+        const px = cx + (lx * c - ly * s) / mPerDegLng;
+        const py = cy + (lx * s + ly * c) / M_PER_DEG_LAT;
+        pushExtrude(walls, makeBox(px, py, 16, 16, rot), 'wallIndustrial', 0, 48);
+      }
+      // 1st observation deck
+      pushExtrude(walls, makeBox(cx, cy, 58, 58, rot), 'wallIndustrial', 48, 58);
+      pushExtrude(roofs, makeBox(cx, cy, 60, 60, rot), 'roofMetal', 58, 61);
+      // Mid tapered section
+      pushExtrude(walls, makeBox(cx, cy, 42, 42, rot), 'wallIndustrial', 61, 108);
+      // 2nd observation deck
+      pushExtrude(walls, makeBox(cx, cy, 36, 36, rot), 'wallCrown', 108, 120);
+      pushExtrude(roofs, makeBox(cx, cy, 38, 38, rot), 'roofMetal', 120, 123);
+      // Upper tapered lattice spire
+      pushExtrude(walls, makeBox(cx, cy, 24, 24, rot), 'wallIndustrial', 123, 178);
+      pushExtrude(walls, makeBox(cx, cy, 16, 16, rot), 'wallIndustrial', 178, 224);
+      pushExtrude(walls, makeBox(cx, cy, 10, 10, rot), 'wallCrown', 224, 258);
+      pushExtrude(roofs, makeBox(cx, cy, 11, 11, rot), 'roofMetal', 258, 261);
+      pushExtrude(walls, makeBox(cx, cy, 4.5, 4.5, rot), 'wallCrown', 261, 286);
+      pushExtrude(roofs, makeBox(cx, cy, 5.5, 5.5, rot), 'roofBeacon', 286, 298);
+    } else {
+      pushFlat(flat2D, makeBox(cx, cy, 68, 68, rot), 'roofMetal');
+      pushFlat(flat2D, makeBox(cx, cy, 24, 24, rot), 'roofBeacon');
+    }
+  }
+
+  // 8. 도쿄 타워 (Tokyo Tower) — Red & white alternating banded observation tower
+  if (inBounds(139.7454, 35.6586)) {
+    const cx = 139.7454;
+    const cy = 35.6586;
+    if (is3D) {
+      pushExtrude(walls, makeBox(cx, cy, 48, 48, 15), 'bldgBase', 0, 14);
+      pushExtrude(roofs, makeBox(cx, cy, 50, 50, 15), 'roofTerracotta', 14, 16);
+      const bands: Array<[number, number, number, keyof TextureMap]> = [
+        [38, 16, 54, 'wallBrick'],
+        [32, 54, 92, 'wallHospital'],
+        [26, 92, 128, 'wallBrick'],
+        [34, 128, 144, 'wallTower'], // Main deck
+        [18, 144, 186, 'wallHospital'],
+        [13, 186, 218, 'wallBrick'],
+        [19, 218, 232, 'wallTower'], // Top deck
+        [7, 232, 264, 'wallHospital'],
+        [4, 264, 286, 'wallBrick'],
+      ];
+      for (const [size, b, h, key] of bands) {
+        pushExtrude(walls, makeBox(cx, cy, size, size, 15), key, b, h);
+        pushExtrude(roofs, makeBox(cx, cy, size + 1, size + 1, 15), 'roofQuartz', h - 0.8, h + 0.5);
+      }
+      pushExtrude(roofs, makeBox(cx, cy, 4.5, 4.5, 15), 'roofBeacon', 286, 298);
+    } else {
+      pushFlat(flat2D, makeBox(cx, cy, 48, 48, 15), 'roofTerracotta');
+      pushFlat(flat2D, makeBox(cx, cy, 18, 18, 15), 'roofBeacon');
+    }
+  }
+
+  // 9. 뉴욕 엠파이어 스테이트 빌딩 (Empire State Building) — Art Deco stepped tower
+  if (inBounds(-73.9857, 40.7484)) {
+    const cx = -73.9857;
+    const cy = 40.7484;
+    const rot = 29;
+    if (is3D) {
+      pushExtrude(walls, makeBox(cx, cy, 58, 92, rot), 'bldgBase', 0, 24);
+      pushExtrude(roofs, makeBox(cx, cy, 59, 93, rot), 'roofStone', 24, 26);
+      pushExtrude(walls, makeBox(cx, cy, 44, 72, rot), 'wallHall', 26, 98);
+      pushExtrude(roofs, makeBox(cx, cy, 45, 73, rot), 'roofStone', 98, 100);
+      pushExtrude(walls, makeBox(cx, cy, 34, 52, rot), 'wallApartment', 100, 178);
+      pushExtrude(roofs, makeBox(cx, cy, 35, 53, rot), 'roofQuartz', 178, 180);
+      pushExtrude(walls, makeBox(cx, cy, 24, 34, rot), 'wallTower', 180, 232);
+      pushExtrude(roofs, makeBox(cx, cy, 25, 35, rot), 'roofQuartz', 232, 234);
+      pushExtrude(walls, makeBox(cx, cy, 15, 19, rot), 'wallHospital', 234, 260);
+      pushExtrude(roofs, makeBox(cx, cy, 16, 20, rot), 'roofQuartz', 260, 262);
+      pushExtrude(walls, makeBox(cx, cy, 4.5, 4.5, rot), 'wallCrown', 262, 298);
+      pushExtrude(roofs, makeBox(cx, cy, 5.2, 5.2, rot), 'roofBeacon', 298, 308);
+    } else {
+      pushFlat(flat2D, makeBox(cx, cy, 58, 92, rot), 'roofStone');
+      pushFlat(flat2D, makeBox(cx, cy, 22, 32, rot), 'roofBeacon');
+    }
+  }
+
+  // 10. 런던 빅벤 (Big Ben / Elizabeth Tower) — Gothic clock tower + copper spire
+  if (inBounds(-0.1246, 51.5007)) {
+    const cx = -0.1246;
+    const cy = 51.5007;
+    const rot = -8;
+    if (is3D) {
+      pushExtrude(walls, makeBox(cx, cy, 18, 18, rot), 'bldgBase', 0, 12);
+      pushExtrude(walls, makeBox(cx, cy, 15, 15, rot), 'wallHall', 12, 62);
+      // Glowing golden clock dial band
+      pushExtrude(walls, makeBox(cx, cy, 17, 17, rot), 'wallGoldTower', 62, 76);
+      pushExtrude(roofs, makeBox(cx, cy, 18, 18, rot), 'roofCopper', 76, 80);
+      // Stepped copper pyramidal spire
+      pushExtrude(roofs, makeBox(cx, cy, 13, 13, rot), 'roofCopper', 80, 90);
+      pushExtrude(roofs, makeBox(cx, cy, 8.5, 8.5, rot), 'roofCopper', 90, 100);
+      pushExtrude(roofs, makeBox(cx, cy, 4.5, 4.5, rot), 'roofCopper', 100, 110);
+      pushExtrude(roofs, makeBox(cx, cy, 2.5, 2.5, rot), 'roofBeacon', 110, 118);
+    } else {
+      pushFlat(flat2D, makeBox(cx, cy, 18, 18, rot), 'roofCopper');
+      pushFlat(flat2D, makeBox(cx, cy, 8, 8, rot), 'roofBeacon');
     }
   }
 }
