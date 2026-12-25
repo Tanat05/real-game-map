@@ -57,9 +57,14 @@ function setPatternImage(
  */
 function patternPixelRatio(_key: keyof TextureMap): number {
   // All 16×16 blocks are upscaled 4× to 64×64, and all 32×32 walls are upscaled
-  // 4× to 128×128. Using exact integer pixelRatio 4 eliminates fractional
-  // resampling moiré and aligns EVERY texture to 16×16 CSS px per block.
+  // 4× to 128×128. Exact power-of-2 pixelRatios (4, 8, 16) keep Minecraft
+  // blocks locked to real-world scale across zooms with zero fractional moiré.
   return 4;
+}
+
+export function texLodExpr(key: keyof TextureMap): any {
+  const base = texId(key);
+  return ['step', ['zoom'], `${base}__f`, 15.6, `${base}__m`, 16.9, base];
 }
 
 export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): void {
@@ -67,13 +72,18 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   for (const key of keys) {
     const id = texId(key);
     const imgData = theme.textures[key];
-    setPatternImage(map, id, imgData, patternPixelRatio(key));
+    const baseRatio = patternPixelRatio(key);
+    setPatternImage(map, id, imgData, baseRatio);
+    setPatternImage(map, `${id}__m`, imgData, baseRatio * 2);
+    setPatternImage(map, `${id}__f`, imgData, baseRatio * 4);
   }
 
-  // Register authentic 2D Minecraft Map item textures at exact integer pixelRatio 4
+  // Register authentic 2D Minecraft Map item textures at exact integer pixelRatios (4, 8)
   const map2dTextures = create2DMapTextures();
   for (const [id, imgData] of Object.entries(map2dTextures)) {
     setPatternImage(map, id, imgData, 4);
+    setPatternImage(map, `${id}__m`, imgData, 8);
+    setPatternImage(map, `${id}__f`, imgData, 16);
   }
 
   // Register Minecraft pixel-art POI sprites (steak, cafe, monument, rail, etc.)
@@ -188,6 +198,16 @@ export function buildMapStyle(
         ? '#d9531e'
         : '#2f6de0';
 
+  const lodPat = (id: string): any => [
+    'step',
+    ['zoom'],
+    `${id}__f`,
+    15.6,
+    `${id}__m`,
+    16.9,
+    id,
+  ];
+
   const layers: StyleSpecification['layers'] = [
     // --- BASE TERRAIN (Solid clean biome colors underneath + zoom-faded pixel patterns) ---
     {
@@ -202,7 +222,7 @@ export function buildMapStyle(
       type: 'background',
       minzoom: 12.5,
       paint: {
-        'background-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grass'),
+        'background-pattern': lodPat(use2DMapItem ? 'craft_map2d_grass' : texId('grass')),
         'background-opacity': terrainPatternOpacity,
       },
     },
@@ -222,7 +242,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['==', ['get', 'class'], 'farmland'],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('farmland'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_grass' : texId('farmland')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -242,7 +262,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['==', ['get', 'class'], 'sand'],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_sand' : texId('sand'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_sand' : texId('sand')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -262,7 +282,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('residential'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_grass' : texId('residential')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -282,7 +302,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail', 'school', 'university', 'college', 'hospital']]],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_urban' : texId('commercial'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_urban' : texId('commercial')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -302,7 +322,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['industrial', 'railway', 'quarry']]],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_urban' : texId('industrial'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_urban' : texId('industrial')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -322,7 +342,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['grass', 'wetland']]],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grassWild'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_grass' : texId('grassWild')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -342,7 +362,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['==', ['get', 'class'], 'wood'],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_forest' : texId('forest'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_forest' : texId('forest')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -360,7 +380,7 @@ export function buildMapStyle(
       'source-layer': 'park',
       minzoom: 12.5,
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_park' : texId('park'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_park' : texId('park')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -380,7 +400,7 @@ export function buildMapStyle(
       minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['pitch', 'stadium', 'playground', 'cemetery', 'grass']]],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_park' : texId('park'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_park' : texId('park')),
         'fill-opacity': terrainPatternOpacity,
       },
     },
@@ -414,7 +434,7 @@ export function buildMapStyle(
       minzoom: 11.5,
       filter: ['!=', ['get', 'intermittent'], 1],
       paint: {
-        'fill-pattern': use2DMapItem ? 'craft_map2d_water' : texId('water'),
+        'fill-pattern': lodPat(use2DMapItem ? 'craft_map2d_water' : texId('water')),
         'fill-opacity': waterPatternOpacity,
       },
     },
@@ -440,7 +460,7 @@ export function buildMapStyle(
       'source-layer': 'aeroway',
       filter: ['==', ['get', 'class'], 'runway'],
       paint: {
-        'line-pattern': texId('roadHighway'),
+        'line-pattern': lodPat(texId('roadHighway')),
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 28],
       },
     },
@@ -468,7 +488,7 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': texId('roadPath'),
+        'line-pattern': lodPat(texId('roadPath')),
         'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.4, 16, 3.2, 18, 6.8],
       },
     },
@@ -542,7 +562,7 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': texId('roadMinor'),
+        'line-pattern': lodPat(texId('roadMinor')),
         'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.1, 15, 4.4, 17, 10, 19, 20],
       },
     },
@@ -567,7 +587,7 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': texId('roadPrimary'),
+        'line-pattern': lodPat(texId('roadPrimary')),
         'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 12, 3.2, 15, 10.2, 17, 20.5, 19, 38],
       },
     },
@@ -606,7 +626,7 @@ export function buildMapStyle(
       filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
-        'line-pattern': texId('roadHighway'),
+        'line-pattern': lodPat(texId('roadHighway')),
         'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 3.2, 13, 7.6, 15, 14.5, 17, 26.5, 19, 46],
       },
     },
@@ -683,7 +703,7 @@ export function buildMapStyle(
       filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-pattern': texId('roadPrimary'),
+        'line-pattern': lodPat(texId('roadPrimary')),
         'line-width': [
           'interpolate',
           ['linear'],
@@ -738,7 +758,7 @@ export function buildMapStyle(
         ['==', ['get', 'class'], 'rail'],
       ],
       paint: {
-        'line-pattern': texId('rail'),
+        'line-pattern': lodPat(texId('rail')),
         'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 7, 18, 13],
       },
     },

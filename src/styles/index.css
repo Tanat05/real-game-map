@@ -1057,6 +1057,80 @@ input {
   color: #34d399;
 }
 
+/* --- Floating Location Permission Prompt Card --- */
+.gps-prompt-card {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  width: min(440px, calc(100vw - 28px));
+  background: var(--nm-surface);
+  color: var(--nm-text);
+  border: 1px solid var(--nm-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+}
+
+.gps-prompt-icon {
+  font-size: 20px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.gps-prompt-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.gps-prompt-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--nm-text);
+  line-height: 1.25;
+}
+
+.gps-prompt-desc {
+  font-size: 11px;
+  color: var(--nm-text-secondary);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.gps-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gps-prompt-btn {
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--nm-border);
+  background: var(--nm-surface);
+  color: var(--nm-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gps-prompt-btn.primary {
+  background: var(--nm-green);
+  border-color: var(--nm-green);
+  color: #ffffff;
+}
+
+.gps-prompt-btn.primary:hover {
+  background: var(--nm-green-dark);
+  border-color: var(--nm-green-dark);
+}
+
 /* --- Popup Content --- */
 .popup-title {
   font-size: 14px;

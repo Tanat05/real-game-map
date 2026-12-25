@@ -196,7 +196,15 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-pattern': ['get', 'tex'],
+          'fill-pattern': [
+            'step',
+            ['zoom'],
+            ['concat', ['get', 'tex'], '__f'],
+            15.6,
+            ['concat', ['get', 'tex'], '__m'],
+            16.9,
+            ['get', 'tex'],
+          ],
           'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.4, 14.8, 1],
         },
       },
@@ -318,6 +326,16 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     1,
   ];
 
+  const modularPatternExpr: any = [
+    'step',
+    ['zoom'],
+    ['concat', ['get', 'tex'], '__f'],
+    15.6,
+    ['concat', ['get', 'tex'], '__m'],
+    16.9,
+    ['get', 'tex'],
+  ];
+
   if (!map.getLayer('craft-modular-walls')) {
     map.addLayer(
       {
@@ -326,7 +344,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_WALLS,
         minzoom: 14.6,
         paint: {
-          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-pattern': modularPatternExpr,
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': extrusionTexOpacity,
@@ -344,7 +362,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_ROOFS,
         minzoom: 14.6,
         paint: {
-          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-pattern': modularPatternExpr,
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': extrusionTexOpacity,
@@ -364,7 +382,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_WALLS_GHOST,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-pattern': modularPatternExpr,
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': [
@@ -392,7 +410,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_ROOFS_GHOST,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-pattern': modularPatternExpr,
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': [
@@ -1081,6 +1099,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
                 ? Math.floor(tick / 3) % frames.length
                 : tick % frames.length;
             map.updateImage(id, frames[frameIdx]);
+            if (map.hasImage(`${id}__m`)) map.updateImage(`${id}__m`, frames[frameIdx]);
+            if (map.hasImage(`${id}__f`)) map.updateImage(`${id}__f`, frames[frameIdx]);
             updated = true;
           }
         }

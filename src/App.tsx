@@ -295,7 +295,12 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Check GPS permission, listen for live permission changes, and immediately request permission on BOTH web & native when state is 'prompt'
+  const [gpsPromptDismissed, setGpsPromptDismissed] = useState(false);
+
+  // Check GPS permission and listen for live changes.
+  // On native apps, OS dialog pops up immediately. On web browsers, modern Chrome/Safari
+  // suppress unprompted geolocation requests on mount, so we show an explicit permission
+  // banner whose button calls navigator.geolocation.getCurrentPosition() synchronously on click.
   useEffect(() => {
     if (autoPromptedRef.current) return;
     autoPromptedRef.current = true;
@@ -333,20 +338,18 @@ export default function App() {
         return;
       }
 
-      // Web browser: explicitly invoke getCurrentPosition so the browser permission prompt appears right away
-      try {
-        const pos = await platform.getCurrentPosition();
-        if (cancelled) return;
-        setGpsPermission('granted');
-        setLiveNav((prev) =>
-          prev.status === 'idle'
-            ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
-            : prev,
-        );
-      } catch {
-        if (cancelled) return;
-        const nextState = await platform.queryLocationPermission();
-        setGpsPermission(nextState);
+      if (state === 'granted') {
+        try {
+          const pos = await platform.getCurrentPosition();
+          if (cancelled) return;
+          setLiveNav((prev) =>
+            prev.status === 'idle'
+              ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
+              : prev,
+          );
+        } catch {
+          // User can tap My Location anytime
+        }
       }
     })();
 
@@ -689,22 +692,29 @@ export default function App() {
     };
   }, []);
 
-  const handleLocateMe = useCallback(async () => {
-    try {
-      const pos = await platform.getCurrentPosition();
-      setGpsPermission('granted');
-      setLiveNav((prev) => ({
-        ...prev,
-        position: pos.coords,
-        bearing: pos.heading ?? prev.bearing,
-      }));
-      mapRef.current?.flyTo(pos.coords, 16.2, is3D ? 55 : 0);
-      showToast(t.toastLocated);
-    } catch (err: any) {
-      const nextState = await platform.queryLocationPermission();
-      setGpsPermission(nextState);
-      showToast(err?.message || t.toastLocateFail);
-    }
+  const handleLocateMe = useCallback(() => {
+    platform.requestLocationOnGesture(
+      (pos) => {
+        setGpsPermission('granted');
+        setGpsPromptDismissed(true);
+        setLiveNav((prev) => ({
+          ...prev,
+          position: pos.coords,
+          bearing: pos.heading ?? prev.bearing,
+        }));
+        mapRef.current?.flyTo(pos.coords, 16.2, is3D ? 55 : 0);
+        showToast(t.toastLocated);
+      },
+      (err, code) => {
+        if (code === 1) {
+          setGpsPermission('denied');
+          setGpsPromptDismissed(true);
+        } else {
+          platform.queryLocationPermission().then(setGpsPermission).catch(() => {});
+        }
+        showToast(err?.message || t.toastLocateFail);
+      },
+    );
   }, [is3D, t, showToast]);
 
   const handleUploadResourcePack = useCallback(
@@ -964,6 +974,66 @@ export default function App() {
         onUploadResourcePack={handleUploadResourcePack}
         onResetResourcePack={handleResetResourcePack}
       />
+
+      {!carPlayMode &&
+        !isNavigating &&
+        !settingsOpen &&
+        gpsPermission === 'prompt' &&
+        !gpsPromptDismissed && (
+          <div className="gps-prompt-card" role="dialog" aria-label="Location permission">
+            <span className="gps-prompt-icon" aria-hidden="true">📍</span>
+            <div className="gps-prompt-body">
+              <div className="gps-prompt-title">
+                {locale === 'ko'
+                  ? '현재 위치를 사용하시겠습니까?'
+                  : locale === 'ja'
+                    ? '現在地を使用しますか？'
+                    : locale === 'zh'
+                      ? '要使用您的当前位置吗？'
+                      : 'Share your current location?'}
+              </div>
+              <div className="gps-prompt-desc">
+                {locale === 'ko'
+                  ? '허용을 누르면 브라우저 위치 권한 창이 열립니다.'
+                  : locale === 'ja'
+                    ? '許可を押すとブラウザの位置情報確認が表示されます。'
+                    : locale === 'zh'
+                      ? '点击允许将弹出浏览器的位置共享确认框。'
+                      : 'Tap Allow to open your browser’s location prompt.'}
+              </div>
+            </div>
+            <div className="gps-prompt-actions">
+              <button
+                id="btn-gps-prompt-dismiss"
+                type="button"
+                className="gps-prompt-btn"
+                onClick={() => setGpsPromptDismissed(true)}
+              >
+                {locale === 'ko'
+                  ? '닫기'
+                  : locale === 'ja'
+                    ? '閉じる'
+                    : locale === 'zh'
+                      ? '关闭'
+                      : 'Later'}
+              </button>
+              <button
+                id="btn-gps-prompt-allow"
+                type="button"
+                className="gps-prompt-btn primary"
+                onClick={handleLocateMe}
+              >
+                {locale === 'ko'
+                  ? '위치 허용'
+                  : locale === 'ja'
+                    ? '許可する'
+                    : locale === 'zh'
+                      ? '允许定位'
+                      : 'Allow'}
+              </button>
+            </div>
+          </div>
+        )}
 
       {toast && (
         <div className="status-toast" role="status" aria-live="polite">

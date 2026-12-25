@@ -24,12 +24,17 @@ export interface PlatformBridge {
   requestLocationPermission(): Promise<LocationPermissionState>;
   watchLocationPermission(onChange: (state: LocationPermissionState) => void): () => void;
   getCurrentPosition(): Promise<GeoPositionUpdate>;
+  /** Must be called synchronously inside a user click/tap handler so Safari/Chrome always show the location permission dialog */
+  requestLocationOnGesture(
+    onSuccess: (pos: GeoPositionUpdate) => void,
+    onError: (err: Error, code?: number | string) => void,
+  ): void;
   watchPosition(
     onUpdate: (pos: GeoPositionUpdate) => void,
     onError: (err: Error) => void,
   ): string | number | null;
   clearWatch(watchId: string | number | null): void;
-  speak(text: string, locale?: Locale): void;
+  speak(text: string, locale?: Locale, interrupt?: boolean): void;
   stopSpeech(): void;
   loadRecents(): PlaceResult[];
   saveRecents(items: PlaceResult[]): void;
@@ -311,6 +316,64 @@ class HybridPlatformBridge implements PlatformBridge {
         throw mapGeoError(fallbackErr);
       }
     }
+  }
+
+  requestLocationOnGesture(
+    onSuccess: (pos: GeoPositionUpdate) => void,
+    onError: (err: Error, code?: number | string) => void,
+  ): void {
+    const nativeGeo = getCapacitorGeolocation();
+    if (nativeGeo) {
+      this.getCurrentPosition()
+        .then(onSuccess)
+        .catch((err: Error) => {
+          const isDenied = err.message.includes('차단') || err.message.includes('거부');
+          onError(err, isDenied ? 1 : 2);
+        });
+      return;
+    }
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      onError(new Error('보안 연결(HTTPS)에서만 위치 정보(GPS)를 사용할 수 있습니다.'), 'INSECURE');
+      return;
+    }
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      onError(new Error('이 브라우저에서는 위치 정보(GPS)를 지원하지 않습니다.'), 'UNAVAILABLE');
+      return;
+    }
+
+    // Call synchronously inside the click/tap stack with zero awaits before it
+    // so Chrome, Safari, Edge, Firefox & Samsung Internet ALWAYS show the prompt.
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        onSuccess({
+          coords: { lng: pos.coords.longitude, lat: pos.coords.latitude },
+          heading: pos.coords.heading,
+          speed: pos.coords.speed,
+          accuracy: pos.coords.accuracy,
+        });
+      },
+      (err) => {
+        if (err.code === 1) {
+          onError(mapGeoError(err), 1);
+          return;
+        }
+        // Retry once with coarse/network fix if high-accuracy timed out indoors
+        navigator.geolocation.getCurrentPosition(
+          (fallbackPos) => {
+            onSuccess({
+              coords: { lng: fallbackPos.coords.longitude, lat: fallbackPos.coords.latitude },
+              heading: fallbackPos.coords.heading,
+              speed: fallbackPos.coords.speed,
+              accuracy: fallbackPos.coords.accuracy,
+            });
+          },
+          (fallbackErr) => onError(mapGeoError(fallbackErr), fallbackErr.code),
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 },
+        );
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 },
+    );
   }
 
   watchPosition(
