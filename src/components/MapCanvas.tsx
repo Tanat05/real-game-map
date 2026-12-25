@@ -440,10 +440,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const popupRef = useRef<Popup | null>(null);
     const styleReadyRef = useRef(false);
     const appliedStyleKeyRef = useRef<string>('');
-    const lastCameraFollowRef = useRef<number>(0);
     const buildingGroupsRef = useRef<BuildingGroup[]>([]);
     const lastOcclusionSigRef = useRef<string>('');
     const lastOcclusionRunRef = useRef<number>(0);
+    const lastPassedSyncRef = useRef<number>(0);
+    const lastViewportEmitRef = useRef<number>(0);
+    const smoothCamRef = useRef<{
+      initialized: boolean;
+      lng: number;
+      lat: number;
+      bearing: number;
+    }>({ initialized: false, lng: INITIAL_CENTER[0], lat: INITIAL_CENTER[1], bearing: -12 });
 
     const latestRef = useRef({
       theme,
@@ -521,17 +528,20 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       ghostRoofsSrc.setData(toExtrusionFC(result.ghostRoofs));
     };
 
-    const syncOverlays = (map: MapLibreMap) => {
+    const syncStaticOverlays = (map: MapLibreMap) => {
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
       ensureOverlayLayers(map, s.theme);
-
-      // Re-split ONLY route-occluding 3D buildings into the translucent ghost layer
       applyOcclusionSplit(map, false);
 
       const routeSrc = map.getSource(SRC_ROUTE) as maplibregl.GeoJSONSource | undefined;
       if (routeSrc) {
         routeSrc.setData(s.route ? buildRouteFeature(s.route.geometry) : emptyFC());
+      }
+
+      const beaconSrc = map.getSource(SRC_BEACONS) as maplibregl.GeoJSONSource | undefined;
+      if (beaconSrc) {
+        beaconSrc.setData(buildBeaconsFC(s.origin, s.destination));
       }
 
       const passedSrc = map.getSource(SRC_ROUTE_PASSED) as maplibregl.GeoJSONSource | undefined;
@@ -543,16 +553,47 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         );
       }
 
-      const beaconSrc = map.getSource(SRC_BEACONS) as maplibregl.GeoJSONSource | undefined;
-      if (beaconSrc) {
-        beaconSrc.setData(buildBeaconsFC(s.origin, s.destination));
-      }
-
       const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
       if (playerSrc) {
         playerSrc.setData(buildPlayerFC(s.liveNav));
       }
     };
+
+    const syncLivePlayer = (map: MapLibreMap) => {
+      if (!styleReadyRef.current) return;
+      const s = latestRef.current;
+
+      // Cheap single-point update for buttery 60fps player marker movement
+      const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
+      if (playerSrc) {
+        playerSrc.setData(buildPlayerFC(s.liveNav));
+      }
+
+      // Throttle passed-route polyline & occlusion split to avoid GPU stalls every frame
+      const now = performance.now();
+      if (
+        s.liveNav.traveledDistance <= 5 ||
+        s.liveNav.status === 'arrived' ||
+        now - lastPassedSyncRef.current >= 220
+      ) {
+        lastPassedSyncRef.current = now;
+        const passedSrc = map.getSource(SRC_ROUTE_PASSED) as maplibregl.GeoJSONSource | undefined;
+        if (passedSrc) {
+          passedSrc.setData(
+            s.route && s.liveNav.traveledDistance > 5
+              ? buildRouteFeature(buildPassedCoords(s.route, s.liveNav.traveledDistance))
+              : emptyFC(),
+          );
+        }
+      }
+
+      if (s.is3D && s.route && buildingGroupsRef.current.length > 0 && now - lastOcclusionRunRef.current >= 360) {
+        lastOcclusionRunRef.current = now;
+        applyOcclusionSplit(map, false);
+      }
+    };
+
+    const syncOverlays = syncStaticOverlays;
 
     useImperativeHandle(ref, () => ({
       flyTo(coords, zoom, pitch, bearing) {
@@ -709,26 +750,28 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       });
 
       const emitViewport = () => {
-        const c = map.getCenter();
-        latestRef.current.onViewportChange({
-          lng: c.lng,
-          lat: c.lat,
-          zoom: map.getZoom(),
-          bearing: map.getBearing(),
-        });
+        const now = performance.now();
+        if (now - lastViewportEmitRef.current >= 200) {
+          lastViewportEmitRef.current = now;
+          const c = map.getCenter();
+          latestRef.current.onViewportChange({
+            lng: c.lng,
+            lat: c.lat,
+            zoom: map.getZoom(),
+            bearing: map.getBearing(),
+          });
+        }
 
         // Dynamically re-classify occluding buildings while panning/rotating/pitching during navigation
         if (
           styleReadyRef.current &&
           latestRef.current.is3D &&
           latestRef.current.route &&
-          buildingGroupsRef.current.length > 0
+          buildingGroupsRef.current.length > 0 &&
+          now - lastOcclusionRunRef.current >= 360
         ) {
-          const now = performance.now();
-          if (now - lastOcclusionRunRef.current >= 120) {
-            lastOcclusionRunRef.current = now;
-            applyOcclusionSplit(map, false);
-          }
+          lastOcclusionRunRef.current = now;
+          applyOcclusionSplit(map, false);
         }
       };
 
@@ -863,34 +906,93 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       return () => window.clearInterval(timer);
     }, [theme]);
 
-    // Sync route, beacons, and live player position
+    // Sync static route & beacons only when origin/destination/route actually changes
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
-      syncOverlays(map);
-    }, [origin, destination, route, liveNav.position, liveNav.bearing, liveNav.traveledDistance]);
+      syncStaticOverlays(map);
+    }, [origin, destination, route]);
 
-    // Smoothly follow player camera during simulation / GPS
+    // Sync live player arrow at 60fps without rebuilding the whole route GeoJSON
     useEffect(() => {
       const map = mapRef.current;
-      if (!map || !liveNav.followCamera || !liveNav.position) return;
-      if (liveNav.status !== 'simulating' && liveNav.status !== 'gps') return;
+      if (!map) return;
+      syncLivePlayer(map);
+    }, [liveNav.position, liveNav.bearing, liveNav.traveledDistance, liveNav.status]);
 
-      const now = performance.now();
-      if (now - lastCameraFollowRef.current < 120) return;
-      lastCameraFollowRef.current = now;
+    // Silky-smooth 60fps camera follow with exponential damping & shortest-angle bearing smoothing
+    useEffect(() => {
+      const isFollowing =
+        liveNav.followCamera &&
+        (liveNav.status === 'simulating' || liveNav.status === 'gps');
+      if (!isFollowing) {
+        smoothCamRef.current.initialized = false;
+        return;
+      }
 
-      const c = map.getCenter();
-      const dist = haversineMeters({ lng: c.lng, lat: c.lat }, liveNav.position);
-      map.easeTo({
-        center: [liveNav.position.lng, liveNav.position.lat],
-        bearing: liveNav.bearing,
-        pitch: is3D ? 60 : 0,
-        zoom: Math.max(map.getZoom(), 16.4),
-        duration: dist > 150 ? 600 : 180,
-        easing: (t) => t,
-      });
-    }, [liveNav.position, liveNav.bearing, liveNav.followCamera, liveNav.status, is3D]);
+      let rafId = 0;
+      let lastTs = performance.now();
+
+      const step = (ts: number) => {
+        const map = mapRef.current;
+        const s = latestRef.current;
+        if (!map || !s.liveNav.followCamera || !s.liveNav.position) {
+          smoothCamRef.current.initialized = false;
+          return;
+        }
+        if (s.liveNav.status !== 'simulating' && s.liveNav.status !== 'gps') {
+          smoothCamRef.current.initialized = false;
+          return;
+        }
+
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+
+        const targetLng = s.liveNav.position.lng;
+        const targetLat = s.liveNav.position.lat;
+        const targetBearing = s.liveNav.bearing;
+        const sc = smoothCamRef.current;
+
+        if (!sc.initialized) {
+          const curCenter = map.getCenter();
+          const dist = haversineMeters({ lng: curCenter.lng, lat: curCenter.lat }, s.liveNav.position);
+          sc.lng = dist > 220 ? targetLng : curCenter.lng;
+          sc.lat = dist > 220 ? targetLat : curCenter.lat;
+          sc.bearing = map.getBearing();
+          sc.initialized = true;
+        }
+
+        // Frame-rate independent exponential smoothing
+        const posAlpha = 1 - Math.exp(-9.5 * dt);
+        const rotAlpha = 1 - Math.exp(-5.0 * dt);
+        sc.lng += (targetLng - sc.lng) * posAlpha;
+        sc.lat += (targetLat - sc.lat) * posAlpha;
+
+        // Shortest-angle delta so turns around 0°/360° never spin the wrong way
+        const deltaB = ((targetBearing - sc.bearing + 540) % 360) - 180;
+        sc.bearing += deltaB * rotAlpha;
+
+        const targetPitch = s.is3D ? 58 : 0;
+        const curPitch = map.getPitch();
+        const nextPitch = curPitch + (targetPitch - curPitch) * (1 - Math.exp(-6.0 * dt));
+
+        const curZoom = map.getZoom();
+        const targetZoom = Math.max(curZoom, 16.3);
+        const nextZoom = curZoom + (targetZoom - curZoom) * (1 - Math.exp(-4.0 * dt));
+
+        map.jumpTo({
+          center: [sc.lng, sc.lat],
+          bearing: sc.bearing,
+          pitch: nextPitch,
+          zoom: nextZoom,
+        });
+
+        rafId = requestAnimationFrame(step);
+      };
+
+      rafId = requestAnimationFrame(step);
+      return () => cancelAnimationFrame(rafId);
+    }, [liveNav.followCamera, liveNav.status]);
 
     return (
       <div

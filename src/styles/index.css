@@ -750,50 +750,123 @@ input {
   line-height: 1.3;
 }
 
-.nav-hud-next {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.85);
-  margin-top: 3px;
+.nav-hud-next-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #028a3f;
+  color: #ecfdf5;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nav-hud.arrived .nav-hud-next-strip {
+  background: #0958d9;
+}
+
+.nav-hud-next-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.nav-hud-next-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.nav-hud-bar {
+.nav-bottom-bar {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--nm-surface-solid);
-  color: var(--nm-text);
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 20px;
+  box-shadow: var(--nm-shadow-lg);
   flex-wrap: wrap;
 }
 
-.nav-hud-stats {
+.nav-bottom-stats {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 700;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nav-bottom-time {
+  font-size: 19px;
+  font-weight: 900;
+  color: var(--nm-green-dark);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.app-root.dark-ui .nav-bottom-time {
+  color: #34d399;
+}
+
+.nav-bottom-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--nm-text-secondary);
 }
 
 .nav-hud-controls {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .nav-hud-controls .mc-btn {
-  padding: 5px 9px;
-  font-size: 11.5px;
-  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 12px;
+  border-radius: 10px;
 }
 
-.speed-btn.active {
+.nav-icon-btn {
+  padding: 7px 9px !important;
+}
+
+.nav-speed-group {
+  display: inline-flex;
+  background: var(--nm-surface-subtle);
+  border: 1px solid var(--nm-border);
+  border-radius: 10px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.nav-speed-btn {
+  border: none;
+  background: transparent;
+  color: var(--nm-text-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.nav-speed-btn:hover {
+  color: var(--nm-text);
+}
+
+.nav-speed-btn.active {
   background: var(--nm-green);
-  border-color: var(--nm-green);
-  color: #fff;
+  color: #ffffff;
 }
 
 /* --- Right-side Clean Circular Map Controls --- */

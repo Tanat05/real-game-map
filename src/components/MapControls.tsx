@@ -55,7 +55,11 @@ export function MapControls({
           title={t.langBtnTitle}
           aria-label={t.langBtnTitle}
         >
-          <span aria-hidden="true">🌐</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M2 12h20" />
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+          </svg>
           <span className="warp-trigger-label">{LOCALE_MAP[locale].short}</span>
         </button>
 
@@ -67,13 +71,8 @@ export function MapControls({
                 key={opt.id}
                 id={`btn-lang-${opt.id}`}
                 type="button"
-                className="warp-item"
+                className={`warp-item ${opt.id === locale ? 'selected' : ''}`}
                 role="menuitem"
-                style={
-                  opt.id === locale
-                    ? { background: '#3d3832', borderColor: '#ffcf40' }
-                    : undefined
-                }
                 onClick={() => {
                   onChangeLocale(opt.id);
                   setLangOpen(false);

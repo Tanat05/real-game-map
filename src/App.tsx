@@ -684,14 +684,16 @@ export default function App() {
             onLocateMe={handleLocateMe}
           />
 
-          <div className="coord-bar" aria-hidden="true">
-            <span>
-              XYZ <b>{blockX}</b> / <b>{Math.round(viewport.zoom)}</b> / <b>{blockZ}</b>
-            </span>
-            <span>
-              {viewport.lat.toFixed(4)}°N {viewport.lng.toFixed(4)}°E
-            </span>
-          </div>
+          {!isNavigating && (
+            <div className="coord-bar" aria-hidden="true">
+              <span>
+                XYZ <b>{blockX}</b> / <b>{Math.round(viewport.zoom)}</b> / <b>{blockZ}</b>
+              </span>
+              <span>
+                {viewport.lat.toFixed(4)}°N {viewport.lng.toFixed(4)}°E
+              </span>
+            </div>
+          )}
         </>
       )}
 
