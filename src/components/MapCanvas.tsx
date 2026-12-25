@@ -206,17 +206,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-pattern': [
-            'step',
-            ['zoom'],
-            ['concat', ['get', 'tex'], '__z15'],
-            16,
-            ['concat', ['get', 'tex'], '__z16'],
-            17,
-            ['get', 'tex'],
-            18,
-            ['concat', ['get', 'tex'], '__z18'],
-          ],
+          'fill-pattern': ['get', 'tex'],
           'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.4, 14.8, 1],
         },
       },
@@ -338,17 +328,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     );
   }
 
-  const modularPatternExpr: any = [
-    'step',
-    ['zoom'],
-    ['concat', ['get', 'tex'], '__z15'],
-    16,
-    ['concat', ['get', 'tex'], '__z16'],
-    17,
-    ['get', 'tex'],
-    18,
-    ['concat', ['get', 'tex'], '__z18'],
-  ];
+  const modularPatternExpr: any = ['get', 'tex'];
 
   if (!map.getLayer('craft-modular-walls')) {
     map.addLayer(
@@ -1217,11 +1197,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
                 ? Math.floor(tick / 3) % frames.length
                 : tick % frames.length;
             map.updateImage(id, frames[frameIdx]);
-            for (const suffix of ['__z15', '__z16', '__z18']) {
-              if (map.hasImage(`${id}${suffix}`)) {
-                map.updateImage(`${id}${suffix}`, frames[frameIdx]);
-              }
-            }
             updated = true;
           }
         }

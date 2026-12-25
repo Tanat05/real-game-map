@@ -62,26 +62,12 @@ function setPatternImage(
  */
 
 export function texLodExpr(key: keyof TextureMap): any {
-  const base = texId(key);
-  return [
-    'step',
-    ['zoom'],
-    `${base}__z15`,
-    16,
-    `${base}__z16`,
-    17,
-    base,
-    18,
-    `${base}__z18`,
-  ];
+  return texId(key);
 }
 
 function registerZoomTiers(map: MapLibreMap, id: string, imgData: ImageData): void {
-  // Safe power-of-2 ratios (16 → 8 → 4 → 2); never use 32 (2px slot) to avoid WebGL atlas bleed
-  setPatternImage(map, `${id}__z15`, imgData, 16);
-  setPatternImage(map, `${id}__z16`, imgData, 8);
+  // Single fixed pixelRatio=4 image: zero zoom-boundary size jumps & 75% less GPU atlas memory
   setPatternImage(map, id, imgData, 4);
-  setPatternImage(map, `${id}__z18`, imgData, 2);
 }
 
 export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): void {
@@ -245,17 +231,7 @@ export function buildMapStyle(
       ? '#142959'
       : '#2f6de0';
 
-  const lodPat = (id: string): any => [
-    'step',
-    ['zoom'],
-    `${id}__z15`,
-    16,
-    `${id}__z16`,
-    17,
-    id,
-    18,
-    `${id}__z18`,
-  ];
+  const lodPat = (id: string): any => id;
 
   const layers: StyleSpecification['layers'] = [
     // --- BASE TERRAIN (Solid clean biome colors underneath + zoom-faded pixel patterns) ---
