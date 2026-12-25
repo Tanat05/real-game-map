@@ -511,3 +511,392 @@ export function drawBeaconBlock(
   grid.rect(3, 3, grid.size - 6, grid.size - 6, core);
   grid.rect(5, 5, grid.size - 10, grid.size - 10, center);
 }
+
+/**
+ * Generates crisp 48×48 (16×16 @ 3× nearest-neighbor) Minecraft-style pixel-art
+ * POI sprites for restaurants (steak on a plate!), cafés, bakeries, monuments,
+ * subways, hospitals, shops, schools, parks, hotels, drinks, and banks.
+ */
+export function createPoiSprites(): Record<string, ImageData> {
+  const s = 3;
+
+  // Cooked steak / meat on a white-rimmed plate with herb & butter garnish
+  const steak = buildSpriteFromAscii(
+    [
+      '................',
+      '................',
+      '......OOOOO.....',
+      '....OOBBBBBGO...',
+      '...OBMMLLBMGGO..',
+      '..OBMDDDDLMMGGO.',
+      '.OBMDDLLLLBMMBWO',
+      'OWBMDDBYYBDMBBWO',
+      'OWWBBDDLLDDBBWW.',
+      'OWWWBBBBBBBBWWWO',
+      '.OOWWWSSSSWWWO..',
+      '..OOWWWWWWWOO...',
+      '....OOOOOOO.....',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#1e1612',
+      W: '#f7f4ec', // White plate rim
+      S: '#c9c2b6', // Plate shadow
+      B: '#7a3b22', // Seared steak brown
+      M: '#9c4e2e', // Mid roast beef
+      D: '#4a2010', // Grill sear lines
+      L: '#d48259', // Juicy highlight / marbling
+      Y: '#ffe066', // Herb butter / lemon garnish
+      G: '#58b847', // Fresh lettuce / herb leaf
+    },
+    s,
+  );
+
+  // Café coffee mug with warm steam
+  const cafe = buildSpriteFromAscii(
+    [
+      '.....S...S......',
+      '....S...S.......',
+      '.....S...S......',
+      '................',
+      '..OOOOOOOOOO....',
+      '..OWWWWWWWWO.O..',
+      '..OWCCCCCCWOOO..',
+      '..OWCCCCCCCWWO..',
+      '..OWWWWWWWWO.O..',
+      '..OWWWWWWWWOOO..',
+      '..OWWWWWWWWO....',
+      '...OSSSSSSOO....',
+      '.OOWWWWWWWWOO...',
+      '..OOOOOOOOOO....',
+      '................',
+      '................',
+    ],
+    {
+      O: '#241812',
+      W: '#f5efe6',
+      S: '#c9bfb0',
+      C: '#6b3e26',
+    },
+    s,
+  );
+
+  // Bakery bread / cake slice
+  const bakery = buildSpriteFromAscii(
+    [
+      '................',
+      '................',
+      '.....OOOOOO.....',
+      '...OOBBBLLBOO...',
+      '..OBBLLBBLLBBO..',
+      '.OBBYYBBLBYYBBO.',
+      '.OBBBYYBBYYBBBO.',
+      '.OBDDDDDDDDDDBO.',
+      '.ODYYYYYYYYYYDO.',
+      '.ODYYLLLLLLYYDO.',
+      '..ODDDDDDDDDDO..',
+      '...OOOOOOOOOO...',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#291a0e',
+      B: '#c98a42',
+      L: '#e6b26a',
+      Y: '#f5d293',
+      D: '#8c5623',
+    },
+    s,
+  );
+
+  // Bar / pub golden drink mug
+  const drink = buildSpriteFromAscii(
+    [
+      '................',
+      '....OOOOOOO.....',
+      '...OWWWWWWWOO...',
+      '...OWWWWWWWWO...',
+      '...OYYYYYYYYOOO.',
+      '...OYYLYYYYYO.O.',
+      '...OYYLYYYYYOOO.',
+      '...OYGYYYYYYO.O.',
+      '...OYYYYYYYYOOO.',
+      '...OYYGYYYYYO...',
+      '...OYYYYYYYYO...',
+      '...OOGGGGGGOO...',
+      '....OOOOOOOO....',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#1f1710',
+      W: '#ffffff',
+      Y: '#ffbe2e',
+      L: '#fff08a',
+      G: '#c97e12',
+    },
+    s,
+  );
+
+  // Monument / landmark obelisk on grass base
+  const monument = buildSpriteFromAscii(
+    [
+      '.......OO.......',
+      '......OLLO......',
+      '......OWSO......',
+      '......OWSO......',
+      '.....OOWSSOO....',
+      '.....OWWSSSO....',
+      '.....OWWSSSO....',
+      '.....OWWSSSO....',
+      '....OOWWSSSSO...',
+      '....OWWWSSSSO...',
+      '...OOGGGGGGGOO..',
+      '..OGGLLLLLLGGO..',
+      '.OOGGDDDDDDGGOO.',
+      '..OOOOOOOOOOOO..',
+      '................',
+      '................',
+    ],
+    {
+      O: '#1d1d21',
+      L: '#ffffff',
+      W: '#e2e6eb',
+      S: '#9aa4b0',
+      G: '#62ad42',
+      D: '#3c7a26',
+    },
+    s,
+  );
+
+  // Subway / train station minecart
+  const rail = buildSpriteFromAscii(
+    [
+      '................',
+      '................',
+      '..OOOOOOOOOOOO..',
+      '.OLLLLLLLLLLLLO.',
+      '.OLDDDDDDDDDDLO.',
+      '.OLDDCCCCCCDDLO.',
+      '.OLDDDDDDDDDDLO.',
+      '.OMMMMMMMMMMMMO.',
+      '..OMSSSMMSSSMO..',
+      '..OMMMMMMMMMMO..',
+      '...OOSOOOOOSO...',
+      '..OWWO....OWWO..',
+      '..OWWO....OWWO..',
+      '...OO......OO...',
+      '................',
+      '................',
+    ],
+    {
+      O: '#17191c',
+      L: '#cfd6de',
+      M: '#7e8894',
+      S: '#4f5761',
+      D: '#2d333b',
+      C: '#49d6f2',
+      W: '#3a4047',
+    },
+    s,
+  );
+
+  // Hospital / pharmacy red cross badge
+  const hospital = buildSpriteFromAscii(
+    [
+      '................',
+      '....OOOOOOOO....',
+      '..OOWWWWWWWWOO..',
+      '.OWWWWRRRRWWWWO.',
+      '.OWWWWRRRRWWWWO.',
+      '.OWWRRRRRRRRWWOO',
+      '.OWWRRRRRRRRWWWO',
+      '.OWWRRRWWRRRWWWO',
+      '.OWWRRRRRRRRWWWO',
+      '.OWWWWRRRRWWWWO.',
+      '.OWWWWRRRRWWWWO.',
+      '..OOWWWWWWWWOO..',
+      '....OOOOOOOO....',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#241414',
+      W: '#ffffff',
+      R: '#e53935',
+    },
+    s,
+  );
+
+  // Shop / convenience store wooden chest
+  const shop = buildSpriteFromAscii(
+    [
+      '................',
+      '................',
+      '..OOOOOOOOOOOO..',
+      '.OBLLLLLLLLLLBO.',
+      '.OBBBBBBBBBBBBO.',
+      '.OLLLLLLLLLLLLO.',
+      '.ODDDDOOOODDDDO.',
+      '.OBBBBOYYOBBBBO.',
+      '.OBBBBOYYOBBBBO.',
+      '.OBBBBOOOOBBBBO.',
+      '.OBBBBBBBBBBBBO.',
+      '.ODDDDDDDDDDDDO.',
+      '..OOOOOOOOOOOO..',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#1f160d',
+      B: '#b87e3a',
+      L: '#d9a45b',
+      D: '#754b1e',
+      Y: '#ffe066',
+    },
+    s,
+  );
+
+  // School / library book
+  const school = buildSpriteFromAscii(
+    [
+      '................',
+      '....OOOOOOOOOO..',
+      '...OBBBBBBBBBO..',
+      '..OBBRRRBRRRBO..',
+      '..OBBWWWWWWWBO..',
+      '..OBBBBBBBBBBO..',
+      '..OBDDDDDDDDBO..',
+      '..OBBWWWWWWWBO..',
+      '..OBBBBBBBBBBO..',
+      '..OBDDDDDDDDBO..',
+      '..OBBWWWWWWWBO..',
+      '...OOBBBBBBBBO..',
+      '....OOOOOOOOOO..',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#1c1512',
+      B: '#3b6ea8',
+      D: '#274c78',
+      R: '#e5534b',
+      W: '#f5efe6',
+    },
+    s,
+  );
+
+  // Park / garden oak tree
+  const park = buildSpriteFromAscii(
+    [
+      '......OOOO......',
+      '....OOGLLGOO....',
+      '...OGLLGGGLLO...',
+      '..OGGGGLGGGGGO..',
+      '..OGGGGGGDDGGO..',
+      '..ODGGGGGDDGDO..',
+      '...ODDDDDDDDO...',
+      '.....OODDOO.....',
+      '......OTTO......',
+      '......OTTO......',
+      '......OTTO......',
+      '....OOGTTGOO....',
+      '...OOGGGGGGOO...',
+      '....OOOOOOOO....',
+      '................',
+      '................',
+    ],
+    {
+      O: '#182414',
+      L: '#8fd159',
+      G: '#58a836',
+      D: '#357021',
+      T: '#7a512d',
+    },
+    s,
+  );
+
+  // Hotel / lodging red bed
+  const lodging = buildSpriteFromAscii(
+    [
+      '................',
+      '................',
+      '..OO............',
+      '..OTOOOOOOOOOO..',
+      '..OTWWORRRRRRRO.',
+      '..OTWWORLLLLRRO.',
+      '..OTTTORRRRRRRO.',
+      '..OTTTTTTTTTTTO.',
+      '..OTTOOOOOOOTTO.',
+      '..OTTO.....OTTO.',
+      '..OOO.......OOO.',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#1f1410',
+      T: '#8c5e35',
+      W: '#f7f4ec',
+      R: '#d9382e',
+      L: '#ff6f61',
+    },
+    s,
+  );
+
+  // Bank emerald gem
+  const bank = buildSpriteFromAscii(
+    [
+      '................',
+      '......OOOO......',
+      '.....OELLO......',
+      '....OEWLLGO.....',
+      '...OEWWLGGGO....',
+      '...OEWGGGGDO....',
+      '...OELGGGGDO....',
+      '...OEGGGGDDO....',
+      '...OEGDDDDDO....',
+      '....ODDDDDO.....',
+      '.....ODDDO......',
+      '......OOO.......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+    {
+      O: '#0f2416',
+      W: '#d8ffe4',
+      L: '#63f594',
+      E: '#22c55e',
+      G: '#16a34a',
+      D: '#0f6e33',
+    },
+    s,
+  );
+
+  return {
+    craft_poi_steak: steak,
+    craft_poi_cafe: cafe,
+    craft_poi_bakery: bakery,
+    craft_poi_drink: drink,
+    craft_poi_monument: monument,
+    craft_poi_rail: rail,
+    craft_poi_hospital: hospital,
+    craft_poi_shop: shop,
+    craft_poi_school: school,
+    craft_poi_park: park,
+    craft_poi_lodging: lodging,
+    craft_poi_bank: bank,
+  };
+}
