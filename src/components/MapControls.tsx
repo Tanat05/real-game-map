@@ -11,6 +11,8 @@ import {
 interface MapControlsProps {
   bearing: number;
   locale: Locale;
+  is3D: boolean;
+  onToggle3D: () => void;
   onChangeLocale: (locale: Locale) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -22,6 +24,8 @@ interface MapControlsProps {
 export function MapControls({
   bearing,
   locale,
+  is3D,
+  onToggle3D,
   onChangeLocale,
   onZoomIn,
   onZoomOut,
@@ -181,6 +185,19 @@ export function MapControls({
           −
         </button>
       </div>
+
+      {/* 3D / 2D View Toggle */}
+      <button
+        id="btn-ctrl-toggle-3d"
+        type="button"
+        className={`mc-btn ctrl-btn ${is3D ? 'mc-btn-primary' : ''}`}
+        onClick={onToggle3D}
+        title={t.toggle3DTitle}
+        aria-label={t.toggle3DTitle}
+        style={{ fontSize: 11, fontFamily: 'var(--font-pixel)' }}
+      >
+        {is3D ? '3D' : '2D'}
+      </button>
 
       {/* My Location GPS */}
       <button

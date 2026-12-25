@@ -45,6 +45,7 @@ interface MapCanvasProps {
 
 const SRC_MODULAR_WALLS = 'craft-modular-walls-src';
 const SRC_MODULAR_ROOFS = 'craft-modular-roofs-src';
+const SRC_MODULAR_2D = 'craft-modular-2d-src';
 const SRC_ROUTE = 'craft-route-src';
 const SRC_ROUTE_PASSED = 'craft-route-passed-src';
 const SRC_BEACONS = 'craft-beacons-src';
@@ -128,6 +129,9 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
   if (!map.getSource(SRC_MODULAR_ROOFS)) {
     map.addSource(SRC_MODULAR_ROOFS, { type: 'geojson', data: emptyFC() });
   }
+  if (!map.getSource(SRC_MODULAR_2D)) {
+    map.addSource(SRC_MODULAR_2D, { type: 'geojson', data: emptyFC() });
+  }
   if (!map.getSource(SRC_ROUTE)) {
     map.addSource(SRC_ROUTE, { type: 'geojson', data: emptyFC() });
   }
@@ -141,12 +145,60 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     map.addSource(SRC_PLAYER, { type: 'geojson', data: emptyFC() });
   }
 
-  // Place modular 3D buildings below route & labels
+  // Place modular buildings below route & labels
   const beforeBuildingsLabel = map.getLayer('water-name-label')
     ? 'water-name-label'
     : map.getLayer('place-neighbourhood-label')
       ? 'place-neighbourhood-label'
       : undefined;
+
+  if (!map.getLayer('craft-modular-2d-shadow')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-2d-shadow',
+        type: 'fill',
+        source: SRC_MODULAR_2D,
+        minzoom: 13.8,
+        paint: {
+          'fill-color': '#141210',
+          'fill-opacity': 0.34,
+          'fill-translate': [4, 4],
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+  if (!map.getLayer('craft-modular-2d-fill')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-2d-fill',
+        type: 'fill',
+        source: SRC_MODULAR_2D,
+        minzoom: 13.8,
+        paint: {
+          'fill-pattern': ['get', 'tex'],
+          'fill-opacity': 0.98,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+  if (!map.getLayer('craft-modular-2d-outline')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-2d-outline',
+        type: 'line',
+        source: SRC_MODULAR_2D,
+        minzoom: 13.8,
+        paint: {
+          'line-color': '#1a1816',
+          'line-width': 1.5,
+          'line-opacity': 0.85,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
 
   if (!map.getLayer('craft-modular-walls')) {
     map.addLayer(
@@ -447,17 +499,27 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (!styleReadyRef.current) return;
         const wallsSrc = map.getSource(SRC_MODULAR_WALLS) as maplibregl.GeoJSONSource | undefined;
         const roofsSrc = map.getSource(SRC_MODULAR_ROOFS) as maplibregl.GeoJSONSource | undefined;
-        if (!wallsSrc || !roofsSrc) return;
+        const flatSrc = map.getSource(SRC_MODULAR_2D) as maplibregl.GeoJSONSource | undefined;
+        if (!wallsSrc || !roofsSrc || !flatSrc) return;
 
-        if (!latestRef.current.is3D || map.getZoom() < 13.8) {
+        if (map.getZoom() < 13.8) {
           wallsSrc.setData(emptyFC());
           roofsSrc.setData(emptyFC());
+          flatSrc.setData(emptyFC());
           return;
         }
 
-        const { wallsFC, roofsFC } = buildModularBuildingGeoJSON(map);
-        wallsSrc.setData(wallsFC);
-        roofsSrc.setData(roofsFC);
+        const is3DMode = latestRef.current.is3D;
+        const { wallsFC, roofsFC, flat2DFC } = buildModularBuildingGeoJSON(map, is3DMode);
+        if (is3DMode) {
+          wallsSrc.setData(wallsFC);
+          roofsSrc.setData(roofsFC);
+          flatSrc.setData(emptyFC());
+        } else {
+          wallsSrc.setData(emptyFC());
+          roofsSrc.setData(emptyFC());
+          flatSrc.setData(flat2DFC);
+        }
       };
 
       let modularTimer: number | null = null;
@@ -486,7 +548,6 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (
           e.sourceId === 'openmaptiles' &&
           e.isSourceLoaded &&
-          latestRef.current.is3D &&
           map.getZoom() >= 13.8
         ) {
           scheduleModularRebuild(180);
@@ -495,10 +556,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.on('moveend', () => scheduleModularRebuild(80));
       map.on('idle', () => {
-        if (latestRef.current.is3D && map.getZoom() >= 13.8) {
-          const wallsSrc = map.getSource(SRC_MODULAR_WALLS) as maplibregl.GeoJSONSource | undefined;
-          // Ensure initial build completes even if sourcedata fired early
-          if (wallsSrc && (wallsSrc as any)._data?.features?.length === 0) {
+        if (map.getZoom() >= 13.8) {
+          const targetSrc = map.getSource(
+            latestRef.current.is3D ? SRC_MODULAR_WALLS : SRC_MODULAR_2D,
+          ) as maplibregl.GeoJSONSource | undefined;
+          if (targetSrc && (targetSrc as any)._data?.features?.length === 0) {
             rebuildModularBuildings();
           }
         }

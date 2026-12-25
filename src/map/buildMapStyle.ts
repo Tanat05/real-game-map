@@ -458,7 +458,7 @@ export function buildMapStyle(
         paint: {
           'line-color': p.roadCasing,
           'line-width': 1,
-          'line-opacity': 0.6,
+          'line-opacity': 0.35,
         },
       },
       {
@@ -467,6 +467,7 @@ export function buildMapStyle(
         source: 'openmaptiles',
         'source-layer': 'building',
         minzoom: 13,
+        maxzoom: 13.8,
         paint: {
           'fill-pattern': [
             'case',
@@ -478,7 +479,7 @@ export function buildMapStyle(
             texId('roofStone'),
             texId('roofTerracotta'),
           ],
-          'fill-opacity': 0.95,
+          'fill-opacity': 0.92,
         },
       },
     );

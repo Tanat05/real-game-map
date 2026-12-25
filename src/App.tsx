@@ -504,6 +504,8 @@ export default function App() {
       <MapControls
         bearing={viewport.bearing}
         locale={locale}
+        is3D={is3D}
+        onToggle3D={() => setIs3D((v) => !v)}
         onChangeLocale={handleChangeLocale}
         onZoomIn={() => mapRef.current?.zoomIn()}
         onZoomOut={() => mapRef.current?.zoomOut()}

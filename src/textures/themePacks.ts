@@ -235,6 +235,189 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
   wallCrown.rect(3, 7, 10, 1, cfg.crownMortar);
   wallCrown.rect(3, 9, 10, 1, cfg.crownMortar);
 
+  // --- PURPOSE-SPECIFIC & LANDMARK WALLS ---
+  const isNight = cfg.seed >= 200 && cfg.seed < 300;
+  const isNether = cfg.seed >= 300 && cfg.seed < 400;
+
+  // Retail / Restaurant Shopfront: warm lower display windows + striped awning
+  const wallShop = new PixelGrid(32);
+  wallShop.bricks(cfg.woodPlanks, cfg.woodSeam, s + 21, 8, 4, cfg.woodHighlight);
+  drawModularWall(wallShop, {
+    slabColor: cfg.sillColor,
+    slabHighlight: cfg.towerHighlight,
+    pilasterColor: cfg.woodPilaster,
+    pilasterShade: cfg.woodPilasterShade,
+    frameColor: cfg.woodPilasterShade,
+    sillColor: cfg.sillColor,
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 2,
+    cols: 2,
+    winW: 8,
+    winH: 5,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: isNight ? 0.72 : isNether ? 0.65 : 0.0,
+    litColors: cfg.litColors,
+    seed: s + 22,
+  });
+  // Striped retail awning banner across the middle
+  for (let x = 0; x < 32; x++) {
+    const stripe = Math.floor(x / 4) % 2 === 0;
+    const c1 = isNether ? '#d9531e' : isNight ? '#8c2d25' : '#d6453a';
+    const c2 = isNether ? '#3b1c14' : isNight ? '#c2b9ad' : '#f7f4ec';
+    wallShop.rect(x, 14, 1, 3, stripe ? c1 : c2);
+    wallShop.rect(x, 17, 1, 1, stripe ? '#751f19' : '#c4bdb0');
+  }
+
+  // Hospital: bright crisp clinical white quartz/plaster facade
+  const wallHospital = new PixelGrid(32);
+  wallHospital.fill(isNight ? '#384354' : isNether ? '#473d40' : '#f2f5f7');
+  drawModularWall(wallHospital, {
+    slabColor: isNight ? '#273140' : isNether ? '#332b2e' : '#d4dde3',
+    slabHighlight: isNight ? '#4d5c73' : isNether ? '#615257' : '#ffffff',
+    pilasterColor: isNight ? '#2f3a4a' : isNether ? '#3d3336' : '#dfe7ec',
+    pilasterShade: isNight ? '#1f2633' : isNether ? '#292124' : '#b8c6cf',
+    frameColor: isNight ? '#1b222e' : '#53778f',
+    sillColor: isNight ? '#4b596e' : '#ffffff',
+    glassColors: isNight ? ['#1d2d42', '#263a54'] : isNether ? ['#45251a', '#592f1e'] : ['#7bd0eb', '#62b8d4'],
+    glintColor: '#e6faff',
+    glassDark: '#2c7794',
+    rows: 4,
+    cols: 4,
+    winW: 4,
+    winH: 3,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: isNight ? 0.65 : isNether ? 0.55 : 0.0,
+    litColors: ['#fff4b8', '#99ecff'],
+    seed: s + 23,
+  });
+
+  // School: warm classic red/ochre academic brick facade
+  const wallSchool = new PixelGrid(32);
+  wallSchool.bricks(
+    isNight
+      ? ['#5c3828', '#523123', '#663f2d']
+      : isNether
+        ? ['#5c2824', '#4f221e', '#692f2a']
+        : ['#b8643c', '#ab5a35', '#c46f45'],
+    isNight ? '#33241d' : '#dfd7c8',
+    s + 24,
+    8,
+    4,
+  );
+  drawModularWall(wallSchool, {
+    slabColor: isNight ? '#3c3631' : '#e8e0cf',
+    slabHighlight: isNight ? '#595048' : '#faf6ed',
+    pilasterColor: isNight ? '#423b35' : '#dfd7c5',
+    pilasterShade: isNight ? '#2b2622' : '#b5aa96',
+    frameColor: '#4f3a2e',
+    sillColor: isNight ? '#635b52' : '#f5efe4',
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 3,
+    cols: 4,
+    winW: 4,
+    winH: 5,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: isNight ? 0.35 : 0.0,
+    litColors: ['#ffe48a'],
+    seed: s + 25,
+  });
+
+  // Industrial / Factory: dark corrugated steel + high clerestory vents
+  const wallIndustrial = new PixelGrid(32);
+  for (let x = 0; x < 32; x++) {
+    const col = x % 4 === 0
+      ? isNight ? '#22262e' : '#4a5059'
+      : x % 4 === 1
+        ? isNight ? '#3b414d' : '#7b828c'
+        : isNight ? '#2e333d' : '#656c75';
+    wallIndustrial.rect(x, 0, 1, 32, col);
+  }
+  // Caution hazard stripe near foundation
+  for (let x = 0; x < 32; x++) {
+    wallIndustrial.rect(x, 28, 1, 3, Math.floor(x / 4) % 2 === 0 ? '#e8b62c' : '#26292e');
+  }
+  // High clerestory narrow windows
+  for (let x = 2; x < 30; x += 6) {
+    wallIndustrial.rect(x, 5, 4, 4, isNight ? '#222e3d' : '#3a4a54');
+    wallIndustrial.rect(x + 1, 6, 2, 2, isNight ? '#ffe07a' : '#85bfd4');
+  }
+
+  // Iconic 63-Building Golden Reflective Glass Tower
+  const wallGoldTower = new PixelGrid(32);
+  wallGoldTower.fill(isNight ? '#594218' : '#b88a28');
+  drawModularWall(wallGoldTower, {
+    slabColor: isNight ? '#75561c' : '#d9a938',
+    slabHighlight: isNight ? '#ad832d' : '#ffe27a',
+    pilasterColor: isNight ? '#8c6821' : '#e0b341',
+    pilasterShade: isNight ? '#42300e' : '#876214',
+    frameColor: '#593e0c',
+    sillColor: '#ffd966',
+    glassColors: isNight
+      ? ['#6b4c14', '#855f19', '#4f380e']
+      : ['#f2c249', '#e3ad30', '#ffd666'],
+    glintColor: '#fff8cf',
+    glassDark: '#9e7016',
+    rows: 4,
+    cols: 4,
+    winW: 4,
+    winH: 4,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: isNight ? 0.58 : 0.0,
+    litColors: ['#fff2a6', '#ffcb47'],
+    seed: s + 26,
+  });
+
+  // --- ADDITIONAL WINDOWLESS ROOFS ---
+  // Hospital red-cross helipad roof
+  const roofHospital = new PixelGrid(16);
+  drawSlabRoof(
+    roofHospital,
+    isNight ? ['#3b424f', '#333a45'] : isNether ? ['#4d3d40', '#423437'] : ['#e6edf2', '#dbe4eb'],
+    isNight ? '#21262e' : '#b5c2cc',
+    isNight ? '#4f596b' : '#ffffff',
+    s + 27,
+    16,
+  );
+  // Crisp red-cross emblem centered on rooftop pad
+  roofHospital.rect(6, 3, 4, 10, '#e53935');
+  roofHospital.rect(3, 6, 10, 4, '#e53935');
+  roofHospital.rect(7, 4, 2, 8, '#ff5c57');
+  roofHospital.rect(4, 7, 8, 2, '#ff5c57');
+
+  // Corrugated ribbed metal factory roof
+  const roofMetal = new PixelGrid(16);
+  for (let x = 0; x < 16; x++) {
+    const shade = x % 4 === 0
+      ? isNight ? '#1e2229' : '#4f565e'
+      : x % 4 === 1
+        ? isNight ? '#3d4452' : '#969ea8'
+        : isNight ? '#2e3440' : '#737b85';
+    roofMetal.rect(x, 0, 1, 16, shade);
+  }
+  roofMetal.rect(0, 7, 16, 1, isNight ? '#171a21' : '#42474f');
+
+  // Minecraft oxidized weathered copper turquoise roof
+  const roofCopper = new PixelGrid(16);
+  drawShingleRoof(
+    roofCopper,
+    isNight
+      ? ['#24524d', '#1e4540', '#2b615b']
+      : isNether
+        ? ['#226b68', '#1b5754', '#2b827d']
+        : ['#49a395', '#3e9184', '#56b5a6'],
+    isNight ? '#122b28' : '#266158',
+    isNight ? '#397d75' : '#75d4c5',
+    s + 28,
+  );
+
   // --- WINDOWLESS ROOFS ---
   const roofWood = new PixelGrid(16);
   drawShingleRoof(roofWood, cfg.roofWoodColors, cfg.roofWoodSeam, cfg.roofWoodHi, s + 12);
@@ -265,6 +448,11 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     wallApartment: wallApartment.toImageData(64),
     wallTower: wallTower.toImageData(64),
     wallCrown: wallCrown.toImageData(64),
+    wallShop: wallShop.toImageData(64),
+    wallHospital: wallHospital.toImageData(64),
+    wallSchool: wallSchool.toImageData(64),
+    wallIndustrial: wallIndustrial.toImageData(64),
+    wallGoldTower: wallGoldTower.toImageData(64),
     roofWood: roofWood.toImageData(64),
     roofTerracotta: roofTerracotta.toImageData(64),
     roofGiwa: roofGiwa.toImageData(64),
@@ -272,6 +460,9 @@ function buildModularBuildingTextures(cfg: ModularStyleConfig) {
     roofConcrete: roofConcrete.toImageData(64),
     roofQuartz: roofQuartz.toImageData(64),
     roofBeacon: roofBeacon.toImageData(64),
+    roofHospital: roofHospital.toImageData(64),
+    roofMetal: roofMetal.toImageData(64),
+    roofCopper: roofCopper.toImageData(64),
   };
 }
 

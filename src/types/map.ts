@@ -88,6 +88,12 @@ export interface TextureMap {
   wallApartment: string;
   wallTower: string;
   wallCrown: string;
+  // Purpose-specific & landmark walls
+  wallShop: string;
+  wallHospital: string;
+  wallSchool: string;
+  wallIndustrial: string;
+  wallGoldTower: string;
   // Windowless roofs (zero windows on roofs!)
   roofWood: string;
   roofTerracotta: string;
@@ -96,6 +102,9 @@ export interface TextureMap {
   roofConcrete: string;
   roofQuartz: string;
   roofBeacon: string;
+  roofHospital: string;
+  roofMetal: string;
+  roofCopper: string;
 }
 
 export interface ThemePalette {

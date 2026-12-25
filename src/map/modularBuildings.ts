@@ -1,12 +1,30 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { TextureMap } from '../types/map';
+import {
+  appendCustomLandmarks,
+  isInsideLandmarkZone,
+  type ExtrusionFeature,
+  type FlatFeature,
+} from './koreanLandmarkBuildings';
 
 const M_PER_DEG_LAT = 111320;
 const MAX_BUILDINGS = 2200;
 
+export type BuildingPurpose =
+  | 'hospital'
+  | 'school'
+  | 'worship'
+  | 'commercial'
+  | 'industrial'
+  | 'palace'
+  | 'residential'
+  | 'office'
+  | 'skyscraper';
+
 export interface ModularBuildingCollections {
   wallsFC: GeoJSON.FeatureCollection<GeoJSON.Polygon, { tex: string; base: number; height: number }>;
   roofsFC: GeoJSON.FeatureCollection<GeoJSON.Polygon, { tex: string; base: number; height: number }>;
+  flat2DFC: GeoJSON.FeatureCollection<GeoJSON.Polygon, { tex: string; purpose: string }>;
 }
 
 function tex(key: keyof TextureMap): string {
@@ -38,7 +56,6 @@ function analyzeRing(ring: [number, number][]): RingMetrics | null {
     ring[0][0] === ring[n - 1][0] && ring[0][1] === ring[n - 1][1] ? n - 1 : n;
   if (count < 3) return null;
 
-  // Approximate centroid (average of vertices) for local projection origin
   let avgLng = 0;
   let avgLat = 0;
   for (let i = 0; i < count; i++) {
@@ -51,7 +68,6 @@ function analyzeRing(ring: [number, number][]): RingMetrics | null {
   const cosLat = Math.cos((avgLat * Math.PI) / 180);
   const mPerDegLng = M_PER_DEG_LAT * cosLat;
 
-  // Local metric coordinates & longest edge orientation
   const pts: [number, number][] = [];
   let signedArea = 0;
   let longestEdgeSq = 0;
@@ -90,7 +106,6 @@ function analyzeRing(ring: [number, number][]): RingMetrics | null {
   const cx = avgLng + centroidX / mPerDegLng;
   const cy = avgLat + centroidY / M_PER_DEG_LAT;
 
-  // Oriented bounding box along longest edge angle
   const cosT = Math.cos(-theta);
   const sinT = Math.sin(-theta);
   let minU = Infinity;
@@ -112,7 +127,6 @@ function analyzeRing(ring: [number, number][]): RingMetrics | null {
   const spanV = Math.max(1, maxV - minV);
   const lengthM = Math.max(spanU, spanV);
   const widthM = Math.min(spanU, spanV);
-  // Ensure theta aligns with lengthM axis
   const alignedTheta = spanV > spanU ? theta + Math.PI / 2 : theta;
   const aspectRatio = lengthM / widthM;
   const compactness = Math.min(1, areaM2 / (spanU * spanV));
@@ -185,7 +199,7 @@ function buildOrientedBox(
 }
 
 function pushPoly(
-  arr: GeoJSON.Feature<GeoJSON.Polygon, { tex: string; base: number; height: number }>[],
+  arr: ExtrusionFeature[],
   ring: [number, number][],
   textureKey: keyof TextureMap,
   base: number,
@@ -199,13 +213,117 @@ function pushPoly(
   });
 }
 
+function pushFlat(
+  arr: FlatFeature[],
+  ring: [number, number][],
+  textureKey: keyof TextureMap,
+  purpose: string,
+): void {
+  arr.push({
+    type: 'Feature',
+    properties: { tex: tex(textureKey), purpose },
+    geometry: { type: 'Polygon', coordinates: [ring] },
+  });
+}
+
+interface PoiHint {
+  lng: number;
+  lat: number;
+  purpose: BuildingPurpose;
+}
+
+function mapPoiToPurpose(cls: string, sub: string): BuildingPurpose | null {
+  const k = `${cls}|${sub}`.toLowerCase();
+  if (
+    k.includes('hospital') ||
+    k.includes('clinic') ||
+    k.includes('doctors') ||
+    k.includes('pharmacy')
+  ) {
+    return 'hospital';
+  }
+  if (k.includes('school') || k.includes('college') || k.includes('university') || k.includes('library')) {
+    return 'school';
+  }
+  if (k.includes('place_of_worship') || k.includes('church') || k.includes('cathedral') || k.includes('temple')) {
+    return 'worship';
+  }
+  if (k.includes('castle') || k.includes('museum') || k.includes('monument') || k.includes('town_hall')) {
+    return 'palace';
+  }
+  if (k.includes('industrial') || k.includes('warehouse') || k.includes('factory')) {
+    return 'industrial';
+  }
+  if (
+    k.includes('restaurant') ||
+    k.includes('fast_food') ||
+    k.includes('cafe') ||
+    k.includes('bakery') ||
+    k.includes('bar') ||
+    k.includes('shop') ||
+    k.includes('grocery') ||
+    k.includes('clothing') ||
+    k.includes('bank') ||
+    k.includes('mall') ||
+    k.includes('lodging') ||
+    k.includes('hotel')
+  ) {
+    return 'commercial';
+  }
+  return null;
+}
+
+function classifyBuildingPurpose(
+  m: RingMetrics,
+  totalH: number,
+  poiHints: PoiHint[],
+): BuildingPurpose {
+  // 1. Check nearby POI hint within ~26m
+  const maxR2 = 26 * 26;
+  let bestDist2 = maxR2;
+  let matched: BuildingPurpose | null = null;
+  for (const poi of poiHints) {
+    const dx = (poi.lng - m.cx) * m.mPerDegLng;
+    const dy = (poi.lat - m.cy) * M_PER_DEG_LAT;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDist2) {
+      bestDist2 = d2;
+      matched = poi.purpose;
+    }
+  }
+  if (matched && totalH <= 85) {
+    return matched;
+  }
+
+  // 2. Fallback to geometric heuristics
+  if (totalH > 80) return 'skyscraper';
+  if (m.areaM2 >= 480 && totalH <= 22) {
+    return m.aspectRatio >= 1.9 ? 'school' : 'palace';
+  }
+  if (totalH > 22 && totalH <= 80) {
+    return m.aspectRatio >= 1.65 ? 'residential' : 'office';
+  }
+  if (m.areaM2 >= 260 && totalH <= 14 && m.aspectRatio >= 1.5) {
+    return 'industrial';
+  }
+  if (m.areaM2 >= 190 && totalH <= 22) {
+    return 'commercial';
+  }
+  return 'residential';
+}
+
 /**
- * Generates size-, aspect-ratio-, and shape-aware modular Minecraft voxel
- * building layers (`wallsFC` with vertical shading + `roofsFC` windowless caps).
+ * Generates size-, shape-, and purpose-aware modular Minecraft voxel buildings
+ * (`wallsFC` + `roofsFC` for 3D mode, `flat2DFC` for rich top-down 2D mode),
+ * plus custom multi-tier Korean voxel landmarks.
  */
-export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCollections {
-  const walls: ModularBuildingCollections['wallsFC']['features'] = [];
-  const roofs: ModularBuildingCollections['roofsFC']['features'] = [];
+export function buildModularBuildingGeoJSON(
+  map: MapLibreMap,
+  is3D = true,
+): ModularBuildingCollections {
+  const walls: ExtrusionFeature[] = [];
+  const roofs: ExtrusionFeature[] = [];
+  const flat2D: FlatFeature[] = [];
 
   const bounds = map.getBounds();
   const padLng = (bounds.getEast() - bounds.getWest()) * 0.14;
@@ -216,6 +334,27 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
   const maxLat = bounds.getNorth() + padLat;
   const center = map.getCenter();
 
+  // Gather nearby POI hints for purpose-based architecture
+  const poiHints: PoiHint[] = [];
+  try {
+    const rawPois = map.querySourceFeatures('openmaptiles', { sourceLayer: 'poi' });
+    for (const p of rawPois) {
+      if (p.geometry?.type !== 'Point') continue;
+      const [lng, lat] = p.geometry.coordinates;
+      if (lng < minLng || lng > maxLng || lat < minLat || lat > maxLat) continue;
+      const props = p.properties || {};
+      const purpose = mapPoiToPurpose(String(props.class ?? ''), String(props.subclass ?? ''));
+      if (purpose) {
+        poiHints.push({ lng, lat, purpose });
+      }
+    }
+  } catch {
+    // Proceed with geometry heuristics only
+  }
+
+  // Append custom multi-tier Korean voxel landmarks first
+  appendCustomLandmarks(minLng, maxLng, minLat, maxLat, walls, roofs, flat2D, is3D);
+
   let rawFeatures: ReturnType<MapLibreMap['querySourceFeatures']> = [];
   try {
     rawFeatures = map.querySourceFeatures('openmaptiles', {
@@ -225,6 +364,7 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
     return {
       wallsFC: { type: 'FeatureCollection', features: walls },
       roofsFC: { type: 'FeatureCollection', features: roofs },
+      flat2DFC: { type: 'FeatureCollection', features: flat2D },
     };
   }
 
@@ -259,12 +399,12 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
       const m = analyzeRing(ring);
       if (!m) continue;
       if (m.cx < minLng || m.cx > maxLng || m.cy < minLat || m.cy > maxLat) continue;
+      if (isInsideLandmarkZone(m.cx, m.cy)) continue;
 
       const key = `${Math.round(m.cx * 5000)}:${Math.round(m.cy * 5000)}:${Math.round(m.areaM2 / 6)}:${Math.round(rawH)}`;
       if (seen.has(key)) continue;
       seen.add(key);
 
-      // Prioritize closer and taller/larger buildings when capping count
       const dLng = (m.cx - center.lng) * m.mPerDegLng;
       const dLat = (m.cy - center.lat) * M_PER_DEG_LAT;
       const distSq = dLng * dLng + dLat * dLat;
@@ -285,52 +425,94 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
     const netH = totalH - minHeight;
     const isCompact = m.compactness >= 0.68;
     const centroidInside = pointInRing(m.cx, m.cy, ring);
-
-    // Roof height overhang cap
     const baseTop = minHeight;
+    const purpose = classifyBuildingPurpose(m, totalH, poiHints);
 
-    // --------------------------------------------------------
-    // 1. COTTAGE / SMALL HOUSE (area < 190m², height <= 13m)
-    // --------------------------------------------------------
-    if (m.areaM2 < 190 && totalH <= 13) {
-      const plinthH = Math.min(1.5, netH * 0.22);
-      const wallKey: keyof TextureMap = hHash > 0.42 ? 'wallWood' : 'wallBrick';
-      const roofKey: keyof TextureMap =
-        hHash < 0.36 ? 'roofWood' : hHash < 0.72 ? 'roofTerracotta' : 'roofGiwa';
-
-      // Cobblestone foundation
-      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
-      // Timber or brick wall body
-      pushPoly(walls, ring, wallKey, baseTop + plinthH, totalH);
-
-      // 3-tier stepped Minecraft pitched roof (zero windows!)
-      if (isCompact) {
-        const tier1 = totalH + 1.1;
-        const tier2 = tier1 + 1.25;
-        const tier3 = tier2 + 1.15;
-        pushPoly(roofs, ring, roofKey, totalH, tier1);
-        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.70), roofKey, tier1, tier2);
-        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.38), roofKey, tier2, tier3);
-      } else {
-        pushPoly(roofs, ring, roofKey, totalH, totalH + 1.1);
-        if (centroidInside) {
-          const cap = buildOrientedBox(m.cx, m.cy, m.widthM * 0.36, m.lengthM * 0.42, m.theta, m.mPerDegLng);
-          pushPoly(roofs, cap, roofKey, totalH + 1.1, totalH + 2.3);
-        }
+    // Pick diverse roof/wall combination per purpose
+    if (purpose === 'hospital') {
+      if (!is3D) {
+        pushFlat(flat2D, ring, 'roofHospital', purpose);
+        continue;
+      }
+      const plinth = Math.min(3.8, netH * 0.22);
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
+      pushPoly(walls, ring, 'wallHospital', baseTop + plinth, totalH);
+      pushPoly(roofs, ring, 'roofHospital', totalH, totalH + 1.2);
+      if (centroidInside) {
+        const pad = buildOrientedBox(m.cx, m.cy, Math.max(4, m.widthM * 0.45), Math.max(4, m.lengthM * 0.45), m.theta, m.mPerDegLng);
+        pushPoly(walls, pad, 'wallHospital', totalH + 1.2, totalH + 3.4);
+        pushPoly(roofs, pad, 'roofHospital', totalH + 3.4, totalH + 4.2);
       }
       continue;
     }
 
-    // --------------------------------------------------------
-    // 2. HALL / PALACE / CIVIC PAVILION (area >= 480m², height <= 22m)
-    // --------------------------------------------------------
-    if (m.areaM2 >= 480 && totalH <= 22) {
-      const plinthH = Math.min(2.8, netH * 0.24);
-      const roofKey: keyof TextureMap = hHash < 0.72 ? 'roofGiwa' : 'roofStone';
+    if (purpose === 'school') {
+      const roofKey: keyof TextureMap = hHash < 0.55 ? 'roofTerracotta' : 'roofCopper';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const plinth = Math.min(2.8, netH * 0.22);
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
+      pushPoly(walls, ring, 'wallSchool', baseTop + plinth, totalH);
+      pushPoly(roofs, ring, roofKey, totalH, totalH + 1.2);
+      if (centroidInside) {
+        const bell = buildOrientedBox(m.cx, m.cy, 4.2, 4.2, m.theta, m.mPerDegLng);
+        pushPoly(walls, bell, 'wallSchool', totalH + 1.2, totalH + 6.2);
+        pushPoly(roofs, bell, 'roofCopper', totalH + 6.2, totalH + 8.0);
+      }
+      continue;
+    }
 
+    if (purpose === 'worship') {
+      const roofKey: keyof TextureMap = hHash < 0.6 ? 'roofCopper' : 'roofStone';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const plinth = Math.min(2.5, netH * 0.22);
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
+      pushPoly(walls, ring, 'wallHall', baseTop + plinth, totalH);
+      if (isCompact) {
+        pushPoly(roofs, ring, roofKey, totalH, totalH + 1.4);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.72), roofKey, totalH + 1.4, totalH + 3.2);
+      } else {
+        pushPoly(roofs, ring, roofKey, totalH, totalH + 1.4);
+      }
+      if (centroidInside) {
+        const steeple = buildOrientedBox(m.cx, m.cy, 3.2, 3.2, m.theta, m.mPerDegLng);
+        pushPoly(walls, steeple, 'wallHall', totalH + 3.2, totalH + 10.5);
+        pushPoly(roofs, steeple, 'roofBeacon', totalH + 10.5, totalH + 13.0);
+      }
+      continue;
+    }
+
+    if (purpose === 'industrial') {
+      if (!is3D) {
+        pushFlat(flat2D, ring, 'roofMetal', purpose);
+        continue;
+      }
+      const plinth = Math.min(1.6, netH * 0.2);
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
+      pushPoly(walls, ring, 'wallIndustrial', baseTop + plinth, totalH);
+      pushPoly(roofs, ring, 'roofMetal', totalH, totalH + 0.9);
+      if (centroidInside) {
+        const stack = buildOrientedBox(m.cx, m.cy, 2.8, 2.8, m.theta, m.mPerDegLng);
+        pushPoly(walls, stack, 'wallCrown', totalH + 0.9, totalH + 9.0);
+        pushPoly(roofs, stack, 'roofStone', totalH + 9.0, totalH + 9.8);
+      }
+      continue;
+    }
+
+    if (purpose === 'palace') {
+      const roofKey: keyof TextureMap = hHash < 0.78 ? 'roofGiwa' : 'roofCopper';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const plinthH = Math.min(2.8, netH * 0.24);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
       pushPoly(walls, ring, 'wallHall', baseTop + plinthH, totalH);
-
       if (isCompact) {
         const t1 = totalH + 1.3;
         const t2 = t1 + 1.5;
@@ -340,35 +522,25 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
         pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.50), roofKey, t2, t3);
       } else {
         pushPoly(roofs, ring, roofKey, totalH, totalH + 1.3);
-        if (centroidInside) {
-          const skylight = buildOrientedBox(
-            m.cx,
-            m.cy,
-            Math.max(4, Math.min(12, m.widthM * 0.32)),
-            Math.max(4, Math.min(16, m.lengthM * 0.36)),
-            m.theta,
-            m.mPerDegLng,
-          );
-          pushPoly(walls, skylight, 'wallCrown', totalH + 1.3, totalH + 3.2);
-          pushPoly(roofs, skylight, roofKey, totalH + 3.2, totalH + 4.1);
-        }
       }
       continue;
     }
 
-    // --------------------------------------------------------
-    // 3. TOWNHOUSE / URBAN VILLA (mid footprint, <= 22m)
-    // --------------------------------------------------------
-    if (totalH <= 22) {
-      const plinthH = Math.min(3.2, netH * 0.22);
-      const wallKey: keyof TextureMap = hHash < 0.65 ? 'wallBrick' : 'wallHall';
-      const roofKey: keyof TextureMap = hHash < 0.55 ? 'roofStone' : 'roofTerracotta';
-
-      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
-      pushPoly(walls, ring, wallKey, baseTop + plinthH, totalH);
+    if (purpose === 'commercial') {
+      const upperWall: keyof TextureMap =
+        hHash < 0.35 ? 'wallBrick' : hHash < 0.7 ? 'wallHall' : 'wallApartment';
+      const roofKey: keyof TextureMap =
+        hHash < 0.35 ? 'roofTerracotta' : hHash < 0.65 ? 'roofStone' : 'roofCopper';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const shopFloorH = Math.min(4.6, netH * 0.35);
+      pushPoly(walls, ring, 'wallShop', baseTop, baseTop + shopFloorH);
+      if (totalH > baseTop + shopFloorH + 1) {
+        pushPoly(walls, ring, upperWall, baseTop + shopFloorH, totalH);
+      }
       pushPoly(roofs, ring, roofKey, totalH, totalH + 1.0);
-
-      // Rooftop stairwell / 옥탑방 voxel module
       if (centroidInside && m.widthM >= 6) {
         const box = buildOrientedBox(
           m.cx,
@@ -384,16 +556,95 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
       continue;
     }
 
-    // --------------------------------------------------------
-    // 4. KOREAN APARTMENT BAR (22 < H <= 80m, elongated ratio >= 1.65)
-    // --------------------------------------------------------
-    if (totalH <= 80 && m.aspectRatio >= 1.65) {
+    if (purpose === 'skyscraper') {
+      const wallKey: keyof TextureMap = hHash < 0.16 ? 'wallGoldTower' : 'wallTower';
+      if (!is3D) {
+        pushFlat(flat2D, ring, wallKey === 'wallGoldTower' ? 'wallGoldTower' : 'roofQuartz', purpose);
+        continue;
+      }
+      const podiumH = Math.min(8.5, netH * 0.14);
+      const setbackBase = baseTop + netH * 0.80;
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
+      pushPoly(walls, ring, wallKey, baseTop + podiumH, setbackBase);
+      if (isCompact) {
+        const upperRing = insetRing(ring, m.cx, m.cy, 0.80);
+        const crownRing = insetRing(ring, m.cx, m.cy, 0.50);
+        pushPoly(roofs, ring, 'roofQuartz', setbackBase, setbackBase + 1.3);
+        pushPoly(walls, upperRing, wallKey, setbackBase + 1.3, totalH);
+        pushPoly(roofs, upperRing, 'roofQuartz', totalH, totalH + 1.5);
+        pushPoly(walls, crownRing, 'wallCrown', totalH + 1.5, totalH + 6.5);
+        pushPoly(roofs, crownRing, 'roofQuartz', totalH + 6.5, totalH + 7.8);
+      } else {
+        pushPoly(walls, ring, wallKey, setbackBase, totalH);
+        pushPoly(roofs, ring, 'roofQuartz', totalH, totalH + 1.5);
+      }
+      if (centroidInside) {
+        const spireSize = Math.max(3.0, Math.min(7.5, m.widthM * 0.18));
+        const spire = buildOrientedBox(m.cx, m.cy, spireSize, spireSize, m.theta, m.mPerDegLng);
+        const beaconBase = isCompact ? totalH + 7.8 : totalH + 1.5;
+        pushPoly(walls, spire, 'wallCrown', beaconBase, beaconBase + 4.5);
+        pushPoly(roofs, spire, 'roofBeacon', beaconBase + 4.5, beaconBase + 10.5);
+      }
+      continue;
+    }
+
+    if (purpose === 'office') {
+      const wallKey: keyof TextureMap = totalH > 45 ? 'wallTower' : hHash < 0.25 ? 'wallGoldTower' : 'wallApartment';
+      const roofKey: keyof TextureMap = totalH > 45 ? 'roofQuartz' : hHash < 0.5 ? 'roofConcrete' : 'roofCopper';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const podiumH = 4.5;
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
+      pushPoly(walls, ring, wallKey, baseTop + podiumH, totalH);
+      pushPoly(roofs, ring, roofKey, totalH, totalH + 1.2);
+      if (isCompact) {
+        const crownRing = insetRing(ring, m.cx, m.cy, 0.54);
+        pushPoly(walls, crownRing, 'wallCrown', totalH + 1.2, totalH + 4.6);
+        pushPoly(roofs, crownRing, roofKey, totalH + 4.6, totalH + 5.6);
+      }
+      continue;
+    }
+
+    // RESIDENTIAL (Cottages / Villas / Korean Apartment Bars)
+    if (m.areaM2 < 190 && totalH <= 13) {
+      const wallKey: keyof TextureMap = hHash > 0.45 ? 'wallWood' : 'wallBrick';
+      const roofKey: keyof TextureMap =
+        hHash < 0.28
+          ? 'roofWood'
+          : hHash < 0.58
+            ? 'roofTerracotta'
+            : hHash < 0.80
+              ? 'roofGiwa'
+              : 'roofCopper';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const plinthH = Math.min(1.5, netH * 0.22);
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
+      pushPoly(walls, ring, wallKey, baseTop + plinthH, totalH);
+      if (isCompact) {
+        const tier1 = totalH + 1.1;
+        const tier2 = tier1 + 1.25;
+        const tier3 = tier2 + 1.15;
+        pushPoly(roofs, ring, roofKey, totalH, tier1);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.70), roofKey, tier1, tier2);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.38), roofKey, tier2, tier3);
+      } else {
+        pushPoly(roofs, ring, roofKey, totalH, totalH + 1.1);
+      }
+    } else if (totalH > 22) {
+      // Korean Apartment Bar
+      if (!is3D) {
+        pushFlat(flat2D, ring, 'roofConcrete', purpose);
+        continue;
+      }
       const podiumH = 4.2;
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
       pushPoly(walls, ring, 'wallApartment', baseTop + podiumH, totalH);
       pushPoly(roofs, ring, 'roofConcrete', totalH, totalH + 1.2);
-
-      // Elongated elevator & water-tank rooftop core aligned to main axis
       if (centroidInside) {
         const mechBox = buildOrientedBox(
           m.cx,
@@ -406,74 +657,22 @@ export function buildModularBuildingGeoJSON(map: MapLibreMap): ModularBuildingCo
         pushPoly(walls, mechBox, 'wallCrown', totalH + 1.2, totalH + 4.8);
         pushPoly(roofs, mechBox, 'roofStone', totalH + 4.8, totalH + 5.7);
       }
-      continue;
-    }
-
-    // --------------------------------------------------------
-    // 5. MID-RISE / OFFICE TOWER (22 < H <= 80m, compact/boxy)
-    // --------------------------------------------------------
-    if (totalH <= 80) {
-      const podiumH = 4.5;
-      const wallKey: keyof TextureMap = totalH > 45 ? 'wallTower' : 'wallApartment';
-      const roofKey: keyof TextureMap = totalH > 45 ? 'roofQuartz' : 'roofConcrete';
-
-      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
-      pushPoly(walls, ring, wallKey, baseTop + podiumH, totalH);
-      pushPoly(roofs, ring, roofKey, totalH, totalH + 1.2);
-
-      if (isCompact) {
-        const crownRing = insetRing(ring, m.cx, m.cy, 0.54);
-        pushPoly(walls, crownRing, 'wallCrown', totalH + 1.2, totalH + 4.6);
-        pushPoly(roofs, crownRing, roofKey, totalH + 4.6, totalH + 5.6);
-      } else if (centroidInside) {
-        const mech = buildOrientedBox(
-          m.cx,
-          m.cy,
-          Math.max(4, Math.min(10, m.widthM * 0.36)),
-          Math.max(4, Math.min(12, m.lengthM * 0.36)),
-          m.theta,
-          m.mPerDegLng,
-        );
-        pushPoly(walls, mech, 'wallCrown', totalH + 1.2, totalH + 4.6);
-        pushPoly(roofs, mech, roofKey, totalH + 4.6, totalH + 5.5);
-      }
-      continue;
-    }
-
-    // --------------------------------------------------------
-    // 6. SKYSCRAPER (H > 80m) — Podium + Setback + Crown + Beacon Spire
-    // --------------------------------------------------------
-    const podiumH = Math.min(8.5, netH * 0.14);
-    const setbackBase = baseTop + netH * 0.80;
-
-    pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
-    pushPoly(walls, ring, 'wallTower', baseTop + podiumH, setbackBase);
-
-    if (isCompact) {
-      const upperRing = insetRing(ring, m.cx, m.cy, 0.80);
-      const crownRing = insetRing(ring, m.cx, m.cy, 0.50);
-      pushPoly(roofs, ring, 'roofQuartz', setbackBase, setbackBase + 1.3);
-      pushPoly(walls, upperRing, 'wallTower', setbackBase + 1.3, totalH);
-      pushPoly(roofs, upperRing, 'roofQuartz', totalH, totalH + 1.5);
-      pushPoly(walls, crownRing, 'wallCrown', totalH + 1.5, totalH + 6.5);
-      pushPoly(roofs, crownRing, 'roofQuartz', totalH + 6.5, totalH + 7.8);
     } else {
-      pushPoly(walls, ring, 'wallTower', setbackBase, totalH);
-      pushPoly(roofs, ring, 'roofQuartz', totalH, totalH + 1.5);
-    }
-
-    // Glowing Minecraft beacon spire on skyscrapers!
-    if (centroidInside) {
-      const spireSize = Math.max(3.0, Math.min(7.5, m.widthM * 0.18));
-      const spire = buildOrientedBox(m.cx, m.cy, spireSize, spireSize, m.theta, m.mPerDegLng);
-      const beaconBase = isCompact ? totalH + 7.8 : totalH + 1.5;
-      pushPoly(walls, spire, 'wallCrown', beaconBase, beaconBase + 4.5);
-      pushPoly(roofs, spire, 'roofBeacon', beaconBase + 4.5, beaconBase + 10.5);
+      const roofKey: keyof TextureMap = hHash < 0.5 ? 'roofStone' : 'roofTerracotta';
+      if (!is3D) {
+        pushFlat(flat2D, ring, roofKey, purpose);
+        continue;
+      }
+      const plinthH = Math.min(2.8, netH * 0.22);
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
+      pushPoly(walls, ring, hHash < 0.5 ? 'wallBrick' : 'wallWood', baseTop + plinthH, totalH);
+      pushPoly(roofs, ring, roofKey, totalH, totalH + 1.0);
     }
   }
 
   return {
     wallsFC: { type: 'FeatureCollection', features: walls },
     roofsFC: { type: 'FeatureCollection', features: roofs },
+    flat2DFC: { type: 'FeatureCollection', features: flat2D },
   };
 }
