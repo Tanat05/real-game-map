@@ -785,7 +785,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
 
         const is3DMode = latestRef.current.is3D;
-        const { flat2DFC, groups } = buildModularBuildingGeoJSON(map, is3DMode);
+        const buildingStyle = latestRef.current.displaySettings.buildingStyle ?? 'blocks';
+        const { flat2DFC, groups } = buildModularBuildingGeoJSON(map, is3DMode, buildingStyle);
         if (is3DMode) {
           buildingGroupsRef.current = groups;
           flatSrc.setData(emptyFC());
@@ -800,6 +801,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           flatSrc.setData(flat2DFC);
         }
       };
+
+      (map as any).__craftRebuildBuildings = rebuildModularBuildings;
 
       let modularTimer: number | null = null;
       const scheduleModularRebuild = (delayMs = 150) => {
@@ -1022,11 +1025,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       syncStaticOverlays(map);
     }, [origin, destination, route]);
 
-    // Immediately toggle store names, road names, place names, and buildings
+    // Immediately toggle store names, road names, place names, buildings, and building style
     useEffect(() => {
       const map = mapRef.current;
       if (!map || !styleReadyRef.current) return;
       applyDisplaySettings(map, displaySettings);
+      if (typeof (map as any).__craftRebuildBuildings === 'function') {
+        (map as any).__craftRebuildBuildings();
+      }
       map.triggerRepaint();
     }, [displaySettings]);
 

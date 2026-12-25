@@ -162,11 +162,14 @@ export interface LiveNavState {
   followCamera: boolean;
 }
 
+export type BuildingStyleMode = 'blocks' | 'village';
+
 export interface MapDisplaySettings {
   showStoreNames: boolean;
   showRoadNames: boolean;
   showPlaceNames: boolean;
   showBuildings: boolean;
+  buildingStyle: BuildingStyleMode;
 }
 
 export const DEFAULT_DISPLAY_SETTINGS: MapDisplaySettings = {
@@ -174,4 +177,5 @@ export const DEFAULT_DISPLAY_SETTINGS: MapDisplaySettings = {
   showRoadNames: true,
   showPlaceNames: true,
   showBuildings: true,
+  buildingStyle: 'blocks',
 };

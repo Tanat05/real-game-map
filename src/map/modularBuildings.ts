@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import type { TextureMap } from '../types/map';
+import type { BuildingStyleMode, TextureMap } from '../types/map';
 import {
   appendCustomLandmarks,
   isInsideLandmarkZone,
@@ -321,6 +321,7 @@ function classifyBuildingPurpose(
 export function buildModularBuildingGeoJSON(
   map: MapLibreMap,
   is3D = true,
+  buildingStyle: BuildingStyleMode = 'blocks',
 ): ModularBuildingCollections {
   const walls: ExtrusionFeature[] = [];
   const roofs: ExtrusionFeature[] = [];
@@ -435,6 +436,61 @@ export function buildModularBuildingGeoJSON(
     const centroidInside = pointInRing(m.cx, m.cy, ring);
     const baseTop = minHeight;
     const purpose = classifyBuildingPurpose(m, totalH, poiHints);
+
+    // --- MINECRAFT VILLAGE MODE: oak/spruce planks, cobblestone plinths & pitched roofs ---
+    if (buildingStyle === 'village') {
+      const villageRoof: keyof TextureMap =
+        purpose === 'worship' || purpose === 'school'
+          ? 'roofTerracotta'
+          : purpose === 'industrial'
+            ? 'roofStone'
+            : hHash < 0.52
+              ? 'roofWood'
+              : hHash < 0.80
+                ? 'roofTerracotta'
+                : 'roofGiwa';
+
+      if (!is3D) {
+        pushFlat(flat2D, ring, villageRoof, purpose);
+        return;
+      }
+
+      // Scale heights down toward cozy Minecraft Village proportions (1–3 stories + church towers)
+      const isTower = purpose === 'worship' || purpose === 'skyscraper';
+      const vHeight = isTower
+        ? Math.min(24, Math.max(12, totalH * 0.45))
+        : Math.min(13, Math.max(6.2, totalH * 0.48));
+      const plinth = Math.min(2.2, vHeight * 0.28);
+      const wallKey: keyof TextureMap =
+        purpose === 'industrial' || purpose === 'hospital'
+          ? 'wallHall'
+          : purpose === 'school' || purpose === 'commercial'
+            ? (hHash < 0.5 ? 'wallBrick' : 'wallWood')
+            : 'wallWood';
+
+      pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
+      pushPoly(walls, ring, wallKey, baseTop + plinth, baseTop + vHeight);
+
+      if (isCompact) {
+        // Stepped pitched village roof (2–3 tiers)
+        const r1 = baseTop + vHeight + 1.1;
+        const r2 = r1 + 1.25;
+        const r3 = r2 + 1.1;
+        pushPoly(roofs, ring, villageRoof, baseTop + vHeight, r1);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.74), villageRoof, r1, r2);
+        pushPoly(roofs, insetRing(ring, m.cx, m.cy, 0.46), villageRoof, r2, r3);
+      } else {
+        pushPoly(roofs, ring, villageRoof, baseTop + vHeight, baseTop + vHeight + 1.2);
+      }
+
+      // Church bell tower / chimney accent on taller village buildings
+      if (centroidInside && (isTower || (purpose === 'industrial' && m.widthM >= 5))) {
+        const cap = buildOrientedBox(m.cx, m.cy, 3.0, 3.0, m.theta, m.mPerDegLng);
+        pushPoly(walls, cap, 'bldgBase', baseTop + vHeight + 1.2, baseTop + vHeight + 6.0);
+        pushPoly(roofs, cap, isTower ? 'roofBeacon' : 'roofStone', baseTop + vHeight + 6.0, baseTop + vHeight + 7.2);
+      }
+      return;
+    }
 
     // Pick diverse roof/wall combination per purpose
     if (purpose === 'hospital') {

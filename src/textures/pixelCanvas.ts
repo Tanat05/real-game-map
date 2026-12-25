@@ -278,6 +278,7 @@ export function createPlayerArrowSprite(): ImageData {
  * dark forest clusters, bright Minecraft map blue water, warm sand, and flat stone roads).
  */
 export function create2DMapTextures(): Record<string, ImageData> {
+  // Authentic Minecraft Filled Map item color swatches (base + light/dark shade bands)
   const mk = (palette: string[], seed: number, speckle?: string[], speckleCount = 0) => {
     const g = new PixelGrid(16);
     g.scatter(palette, seed, 1);
@@ -287,15 +288,39 @@ export function create2DMapTextures(): Record<string, ImageData> {
     return g.toImageData(64);
   };
 
+  // Classic 16×16 terrain band dithering matching Java Edition Filled Map shading
+  const mkBand = (base: string, light: string, dark: string, seed: number) => {
+    const g = new PixelGrid(16);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const checker = (x + y) % 2 === 0;
+        const n = Math.sin((x + seed) * 12.9898 + (y + seed) * 78.233) * 43758.5453;
+        const r = n - Math.floor(n);
+        if (r > 0.84) g.set(x, y, light);
+        else if (r < 0.14) g.set(x, y, dark);
+        else g.set(x, y, checker && r > 0.52 ? light : base);
+      }
+    }
+    return g.toImageData(64);
+  };
+
   return {
-    craft_map2d_grass: mk(['#5e9630', '#6aa638', '#528529', '#75b540'], 901, ['#467521', '#82c44b'], 22),
-    craft_map2d_forest: mk(['#0d6b0d', '#147a14', '#095909', '#1c8a1c'], 902, ['#064506', '#299e29'], 28),
-    craft_map2d_park: mk(['#4a9928', '#5bb033', '#3e8520', '#69bd3e'], 903, ['#7fd14b'], 18),
-    craft_map2d_water: mk(['#3649f0', '#3f52ff', '#2e40e0', '#485bff'], 904, ['#5c6eff'], 10),
-    craft_map2d_sand: mk(['#d4cc9c', '#c9c08f', '#ded6a6', '#bfb684'], 905),
-    craft_map2d_urban: mk(['#8a8a8a', '#7f7f7f', '#949494', '#757575'], 906),
-    craft_map2d_road: mk(['#a8a8a8', '#9e9e9e', '#b3b3b3'], 907),
-    craft_map2d_highway: mk(['#6e6e6e', '#636363', '#787878'], 908),
+    // Grass plains (#7FB238 base, #6D9930 dark, #91C644 light)
+    craft_map2d_grass: mkBand('#7fb238', '#8ec240', '#6b982e', 901),
+    // Forest / Foliage (#007C00 base, #006600 dark, #1D941D light)
+    craft_map2d_forest: mk(['#007c00', '#006a00', '#168a16', '#005b00'], 902, ['#269e26', '#004700'], 24),
+    // Park / Meadow (#5CA82D)
+    craft_map2d_park: mkBand('#69b334', '#79c441', '#569629', 903),
+    // Water (#4040FF classic map blue)
+    craft_map2d_water: mkBand('#4040ff', '#5252ff', '#3232db', 904),
+    // Sand / Path (#F7E9A3 map sand)
+    craft_map2d_sand: mkBand('#e8d994', '#f7e9a3', '#d4c47d', 905),
+    // Urban stone/gravel (#A7A7A7)
+    craft_map2d_urban: mkBand('#a7a7a7', '#b5b5b5', '#919191', 906),
+    // Secondary road (warm cobblestone/dirth path #B8B8B8)
+    craft_map2d_road: mkBand('#b8b8b8', '#c7c7c7', '#a3a3a3', 907),
+    // Highway / major stone road (#707070)
+    craft_map2d_highway: mkBand('#707070', '#808080', '#5e5e5e', 908),
   };
 }
 

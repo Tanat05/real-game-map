@@ -505,6 +505,63 @@ export function SettingsPage({
               {s.sectionLabels}
             </h3>
 
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">
+                  {locale === 'ko'
+                    ? '건물 스타일 모드'
+                    : locale === 'ja'
+                      ? '建物スタイルモード'
+                      : locale === 'zh'
+                        ? '建筑风格模式'
+                        : 'Building Style Mode'}
+                </div>
+                <div className="settings-row-desc">
+                  {locale === 'ko'
+                    ? '실제 건물을 블록으로 표현하거나 마인크래프트 주민 마을 스타일로 전환합니다'
+                    : locale === 'ja'
+                      ? '実在の建物をブロック表現するかマイクラの村人スタイルに切り替えます'
+                      : locale === 'zh'
+                        ? '使用真实建筑方块风格或切换为 Minecraft 村庄建筑风格'
+                        : 'Choose realistic voxel buildings or cozy Minecraft Village houses'}
+                </div>
+              </div>
+              <div className="seg-group" role="group" aria-label="Building Style Mode">
+                <button
+                  id="btn-style-blocks"
+                  type="button"
+                  className={`seg-btn ${displaySettings.buildingStyle !== 'village' ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeDisplaySettings({ ...displaySettings, buildingStyle: 'blocks' })
+                  }
+                >
+                  {locale === 'ko'
+                    ? '실제 블록'
+                    : locale === 'ja'
+                      ? '実建築'
+                      : locale === 'zh'
+                        ? '真实方块'
+                        : 'Blocks'}
+                </button>
+                <button
+                  id="btn-style-village"
+                  type="button"
+                  className={`seg-btn ${displaySettings.buildingStyle === 'village' ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeDisplaySettings({ ...displaySettings, buildingStyle: 'village' })
+                  }
+                >
+                  {locale === 'ko'
+                    ? '주민 마을'
+                    : locale === 'ja'
+                      ? '村スタイル'
+                      : locale === 'zh'
+                        ? '村民村庄'
+                        : 'Village'}
+                </button>
+              </div>
+            </div>
+
             {(
               [
                 ['showStoreNames', s.storeNamesLabel, s.storeNamesDesc],
