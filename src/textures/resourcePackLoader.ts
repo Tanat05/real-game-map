@@ -1,0 +1,198 @@
+import JSZip from 'jszip';
+import type { TextureMap } from '../types/map';
+
+export interface LoadedResourcePack {
+  name: string;
+  matchedBlocks: number;
+  overrides: Partial<Record<keyof TextureMap, ImageData>>;
+}
+
+interface BlockMappingRule {
+  target: keyof TextureMap;
+  /** Candidate Minecraft block PNG filenames (without .png), ordered by priority */
+  candidates: string[];
+  /** Optional multiply tint for grayscale Minecraft biome textures (grass, leaves, water) */
+  tintHex?: string;
+}
+
+/**
+ * Maps standard Minecraft Java Edition `assets/minecraft/textures/block/*.png`
+ * filenames to CraftNavi's unified `TextureMap` keys.
+ * Also supports legacy `textures/blocks/*.png` packs.
+ */
+const BLOCK_MAPPINGS: BlockMappingRule[] = [
+  // Terrain & Biomes
+  { target: 'grass', candidates: ['grass_block_top', 'grass_top'], tintHex: '#79c05a' },
+  { target: 'grassWild', candidates: ['grass_block_top', 'grass_top'], tintHex: '#86c963' },
+  { target: 'park', candidates: ['moss_block', 'grass_block_top'], tintHex: '#71bf54' },
+  { target: 'forest', candidates: ['oak_leaves', 'spruce_leaves', 'dark_oak_leaves', 'leaves_oak'], tintHex: '#59ae30' },
+  { target: 'water', candidates: ['water_still'], tintHex: '#3f76e4' },
+  { target: 'sand', candidates: ['sand'] },
+  { target: 'farmland', candidates: ['farmland_moist', 'farmland'] },
+  { target: 'residential', candidates: ['coarse_dirt', 'grass_block_top'], tintHex: '#8ab36e' },
+  { target: 'commercial', candidates: ['smooth_stone', 'stone_bricks', 'andesite'] },
+  { target: 'industrial', candidates: ['gravel', 'tuff', 'basalt_top'] },
+
+  // Roads, Rails & Bridges
+  { target: 'roadHighway', candidates: ['deepslate', 'blackstone', 'gray_concrete'] },
+  { target: 'roadPrimary', candidates: ['andesite', 'stone', 'light_gray_concrete'] },
+  { target: 'roadMinor', candidates: ['cobblestone', 'mossy_cobblestone'] },
+  { target: 'roadPath', candidates: ['dirt_path_top', 'grass_path_top', 'dirt'] },
+  { target: 'rail', candidates: ['rail', 'rail_normal'] },
+  { target: 'bridgeDeck', candidates: ['spruce_planks', 'oak_planks', 'planks_spruce'] },
+
+  // Modular Building Foundation & Walls
+  { target: 'bldgBase', candidates: ['cobblestone', 'polished_andesite', 'stone_bricks'] },
+  { target: 'wallWood', candidates: ['oak_planks', 'spruce_planks', 'planks_oak'] },
+  { target: 'wallBrick', candidates: ['bricks', 'brick'] },
+  { target: 'wallHall', candidates: ['stone_bricks', 'smooth_sandstone', 'stonebrick'] },
+  { target: 'wallApartment', candidates: ['diorite', 'calcite', 'white_concrete', 'smooth_stone'] },
+  { target: 'wallTower', candidates: ['quartz_block_side', 'quartz_block', 'light_blue_stained_glass', 'glass'] },
+  { target: 'wallCrown', candidates: ['polished_andesite', 'iron_block', 'smooth_stone'] },
+  { target: 'wallShop', candidates: ['birch_planks', 'terracotta', 'oak_planks'] },
+  { target: 'wallHospital', candidates: ['white_concrete', 'quartz_block_side', 'snow'] },
+  { target: 'wallSchool', candidates: ['red_nether_bricks', 'bricks', 'granite'] },
+  { target: 'wallIndustrial', candidates: ['iron_block', 'gray_concrete', 'basalt_side'] },
+  { target: 'wallGoldTower', candidates: ['gold_block', 'yellow_terracotta', 'honeycomb_block'] },
+
+  // Windowless Roofs
+  { target: 'roofWood', candidates: ['dark_oak_planks', 'spruce_planks', 'planks_big_oak'] },
+  { target: 'roofTerracotta', candidates: ['terracotta', 'red_terracotta', 'hardened_clay'] },
+  { target: 'roofGiwa', candidates: ['deepslate_tiles', 'polished_deepslate', 'gray_terracotta'] },
+  { target: 'roofStone', candidates: ['smooth_stone', 'stone_bricks', 'stone'] },
+  { target: 'roofConcrete', candidates: ['light_gray_concrete', 'andesite', 'smooth_stone'] },
+  { target: 'roofQuartz', candidates: ['quartz_block_top', 'quartz_block', 'white_concrete'] },
+  { target: 'roofBeacon', candidates: ['sea_lantern', 'glowstone', 'beacon'] },
+  { target: 'roofHospital', candidates: ['white_concrete', 'snow', 'quartz_block_top'] },
+  { target: 'roofMetal', candidates: ['iron_block', 'polished_basalt_side', 'gray_concrete'] },
+  { target: 'roofCopper', candidates: ['oxidized_copper', 'weathered_copper', 'prismarine_bricks'] },
+];
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function decodePngBlobToImageData(
+  blob: Blob,
+  targetSize: number,
+  tintHex?: string,
+): Promise<ImageData> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(url);
+        // Handle animated vertical strip textures (e.g. water_still.png): crop top square frame
+        const frameSize = Math.min(img.naturalWidth, img.naturalHeight);
+        if (frameSize <= 0) {
+          reject(new Error('Invalid texture image dimensions'));
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas 2D context unavailable'));
+          return;
+        }
+
+        // Nearest-neighbor scaling to keep Minecraft pixels razor sharp
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, targetSize, targetSize);
+        ctx.drawImage(img, 0, 0, frameSize, frameSize, 0, 0, targetSize, targetSize);
+
+        const data = ctx.getImageData(0, 0, targetSize, targetSize);
+        if (tintHex) {
+          const [tr, tg, tb] = parseHexRgb(tintHex);
+          const d = data.data;
+          for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] === 0) continue;
+            // Only apply biome tint strongly if the source texture is mostly grayscale (or water)
+            d[i] = Math.round((d[i] * tr) / 255);
+            d[i + 1] = Math.round((d[i + 1] * tg) / 255);
+            d[i + 2] = Math.round((d[i + 2] * tb) / 255);
+            if (tintHex === '#3f76e4') {
+              // Ensure water is opaque so terrain beneath doesn't bleed through
+              d[i + 3] = 255;
+            }
+          }
+        }
+        resolve(data);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Failed to decode PNG texture'));
+    };
+    img.src = url;
+  });
+}
+
+function indexBlockPngs(zip: JSZip): Map<string, JSZip.JSZipObject> {
+  const map = new Map<string, JSZip.JSZipObject>();
+  zip.forEach((relativePath, entry) => {
+    if (entry.dir) return;
+    const normalized = relativePath.replace(/\\/g, '/').toLowerCase();
+    const match = normalized.match(/(?:^|\/)textures\/blocks?\/([a-z0-9_]+)\.png$/);
+    if (match && match[1]) {
+      // Prefer modern `textures/block/` over legacy `textures/blocks/`
+      const name = match[1];
+      const isModern = normalized.includes('/textures/block/');
+      if (!map.has(name) || isModern) {
+        map.set(name, entry);
+      }
+    }
+  });
+  return map;
+}
+
+export async function loadMinecraftResourcePackZip(file: File): Promise<LoadedResourcePack> {
+  const zip = await JSZip.loadAsync(file);
+  const blockIndex = indexBlockPngs(zip);
+
+  const overrides: Partial<Record<keyof TextureMap, ImageData>> = {};
+  const uniqueMatchedPngs = new Set<string>();
+
+  for (const rule of BLOCK_MAPPINGS) {
+    let matchedName: string | null = null;
+    let entry: JSZip.JSZipObject | undefined;
+    for (const candidate of rule.candidates) {
+      const found = blockIndex.get(candidate);
+      if (found) {
+        matchedName = candidate;
+        entry = found;
+        break;
+      }
+    }
+    if (!entry || !matchedName) continue;
+
+    try {
+      const blob = await entry.async('blob');
+      // Use unified 64×64 output (4× on standard 16×16 packs, crisp nearest-neighbor)
+      const imgData = await decodePngBlobToImageData(blob, 64, rule.tintHex);
+      overrides[rule.target] = imgData;
+      uniqueMatchedPngs.add(matchedName);
+    } catch {
+      // Skip unreadable entries gracefully
+    }
+  }
+
+  const matchedBlocks = uniqueMatchedPngs.size;
+  if (matchedBlocks === 0) {
+    throw new Error('NO_MINECRAFT_TEXTURES');
+  }
+
+  const cleanName = file.name.replace(/\.zip$/i, '');
+  return {
+    name: cleanName,
+    matchedBlocks,
+    overrides,
+  };
+}

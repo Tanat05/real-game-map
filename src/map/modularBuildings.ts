@@ -3,6 +3,7 @@ import type { TextureMap } from '../types/map';
 import {
   appendCustomLandmarks,
   isInsideLandmarkZone,
+  type BuildingGroup,
   type ExtrusionFeature,
   type FlatFeature,
 } from './koreanLandmarkBuildings';
@@ -25,6 +26,7 @@ export interface ModularBuildingCollections {
   wallsFC: GeoJSON.FeatureCollection<GeoJSON.Polygon, { tex: string; base: number; height: number }>;
   roofsFC: GeoJSON.FeatureCollection<GeoJSON.Polygon, { tex: string; base: number; height: number }>;
   flat2DFC: GeoJSON.FeatureCollection<GeoJSON.Polygon, { tex: string; purpose: string }>;
+  groups: BuildingGroup[];
 }
 
 function tex(key: keyof TextureMap): string {
@@ -323,6 +325,7 @@ export function buildModularBuildingGeoJSON(
   const walls: ExtrusionFeature[] = [];
   const roofs: ExtrusionFeature[] = [];
   const flat2D: FlatFeature[] = [];
+  const groups: BuildingGroup[] = [];
 
   const bounds = map.getBounds();
   const padLng = (bounds.getEast() - bounds.getWest()) * 0.14;
@@ -351,8 +354,8 @@ export function buildModularBuildingGeoJSON(
     // Proceed with geometry heuristics only
   }
 
-  // Append custom multi-tier Korean voxel landmarks first
-  appendCustomLandmarks(minLng, maxLng, minLat, maxLat, walls, roofs, flat2D, is3D);
+  // Append custom multi-tier Korean & global voxel landmarks first
+  appendCustomLandmarks(minLng, maxLng, minLat, maxLat, walls, roofs, flat2D, is3D, groups);
 
   let rawFeatures: ReturnType<MapLibreMap['querySourceFeatures']> = [];
   try {
@@ -364,6 +367,7 @@ export function buildModularBuildingGeoJSON(
       wallsFC: { type: 'FeatureCollection', features: walls },
       roofsFC: { type: 'FeatureCollection', features: roofs },
       flat2DFC: { type: 'FeatureCollection', features: flat2D },
+      groups,
     };
   }
 
@@ -418,7 +422,12 @@ export function buildModularBuildingGeoJSON(
     candidates.length = MAX_BUILDINGS;
   }
 
-  for (const { ring, metrics: m, rawHeight, minHeight } of candidates) {
+  const emitCandidate = (
+    ring: [number, number][],
+    m: RingMetrics,
+    rawHeight: number,
+    minHeight: number,
+  ) => {
     const hHash = hashCoord(m.cx, m.cy);
     const totalH = Math.max(minHeight + 4, rawHeight);
     const netH = totalH - minHeight;
@@ -431,7 +440,7 @@ export function buildModularBuildingGeoJSON(
     if (purpose === 'hospital') {
       if (!is3D) {
         pushFlat(flat2D, ring, 'roofHospital', purpose);
-        continue;
+        return;
       }
       const plinth = Math.min(3.8, netH * 0.22);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
@@ -442,14 +451,14 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, pad, 'wallHospital', totalH + 1.2, totalH + 3.4);
         pushPoly(roofs, pad, 'roofHospital', totalH + 3.4, totalH + 4.2);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'school') {
       const roofKey: keyof TextureMap = hHash < 0.55 ? 'roofTerracotta' : 'roofCopper';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const plinth = Math.min(2.8, netH * 0.22);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
@@ -460,14 +469,14 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, bell, 'wallSchool', totalH + 1.2, totalH + 6.2);
         pushPoly(roofs, bell, 'roofCopper', totalH + 6.2, totalH + 8.0);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'worship') {
       const roofKey: keyof TextureMap = hHash < 0.6 ? 'roofCopper' : 'roofStone';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const plinth = Math.min(2.5, netH * 0.22);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
@@ -483,13 +492,13 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, steeple, 'wallHall', totalH + 3.2, totalH + 10.5);
         pushPoly(roofs, steeple, 'roofBeacon', totalH + 10.5, totalH + 13.0);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'industrial') {
       if (!is3D) {
         pushFlat(flat2D, ring, 'roofMetal', purpose);
-        continue;
+        return;
       }
       const plinth = Math.min(1.6, netH * 0.2);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinth);
@@ -500,14 +509,14 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, stack, 'wallCrown', totalH + 0.9, totalH + 9.0);
         pushPoly(roofs, stack, 'roofStone', totalH + 9.0, totalH + 9.8);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'palace') {
       const roofKey: keyof TextureMap = hHash < 0.78 ? 'roofGiwa' : 'roofCopper';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const plinthH = Math.min(2.8, netH * 0.24);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
@@ -522,7 +531,7 @@ export function buildModularBuildingGeoJSON(
       } else {
         pushPoly(roofs, ring, roofKey, totalH, totalH + 1.3);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'commercial') {
@@ -532,7 +541,7 @@ export function buildModularBuildingGeoJSON(
         hHash < 0.35 ? 'roofTerracotta' : hHash < 0.65 ? 'roofStone' : 'roofCopper';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const shopFloorH = Math.min(4.6, netH * 0.35);
       pushPoly(walls, ring, 'wallShop', baseTop, baseTop + shopFloorH);
@@ -552,14 +561,14 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, box, 'wallCrown', totalH + 1.0, totalH + 3.4);
         pushPoly(roofs, box, 'roofStone', totalH + 3.4, totalH + 4.1);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'skyscraper') {
       const wallKey: keyof TextureMap = hHash < 0.16 ? 'wallGoldTower' : 'wallTower';
       if (!is3D) {
         pushFlat(flat2D, ring, wallKey === 'wallGoldTower' ? 'wallGoldTower' : 'roofQuartz', purpose);
-        continue;
+        return;
       }
       const podiumH = Math.min(8.5, netH * 0.14);
       const setbackBase = baseTop + netH * 0.80;
@@ -584,7 +593,7 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, spire, 'wallCrown', beaconBase, beaconBase + 4.5);
         pushPoly(roofs, spire, 'roofBeacon', beaconBase + 4.5, beaconBase + 10.5);
       }
-      continue;
+      return;
     }
 
     if (purpose === 'office') {
@@ -592,7 +601,7 @@ export function buildModularBuildingGeoJSON(
       const roofKey: keyof TextureMap = totalH > 45 ? 'roofQuartz' : hHash < 0.5 ? 'roofConcrete' : 'roofCopper';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const podiumH = 4.5;
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
@@ -603,7 +612,7 @@ export function buildModularBuildingGeoJSON(
         pushPoly(walls, crownRing, 'wallCrown', totalH + 1.2, totalH + 4.6);
         pushPoly(roofs, crownRing, roofKey, totalH + 4.6, totalH + 5.6);
       }
-      continue;
+      return;
     }
 
     // RESIDENTIAL (Cottages / Villas / Korean Apartment Bars)
@@ -619,7 +628,7 @@ export function buildModularBuildingGeoJSON(
               : 'roofCopper';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const plinthH = Math.min(1.5, netH * 0.22);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
@@ -638,7 +647,7 @@ export function buildModularBuildingGeoJSON(
       // Korean Apartment Bar
       if (!is3D) {
         pushFlat(flat2D, ring, 'roofConcrete', purpose);
-        continue;
+        return;
       }
       const podiumH = 4.2;
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + podiumH);
@@ -660,18 +669,53 @@ export function buildModularBuildingGeoJSON(
       const roofKey: keyof TextureMap = hHash < 0.5 ? 'roofStone' : 'roofTerracotta';
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
-        continue;
+        return;
       }
       const plinthH = Math.min(2.8, netH * 0.22);
       pushPoly(walls, ring, 'bldgBase', baseTop, baseTop + plinthH);
       pushPoly(walls, ring, hHash < 0.5 ? 'wallBrick' : 'wallWood', baseTop + plinthH, totalH);
       pushPoly(roofs, ring, roofKey, totalH, totalH + 1.0);
     }
+  };
+
+  for (let i = 0; i < candidates.length; i++) {
+    const { ring, metrics: m, rawHeight, minHeight } = candidates[i];
+    const w0 = walls.length;
+    const r0 = roofs.length;
+    emitCandidate(ring, m, rawHeight, minHeight);
+    if (!is3D) continue;
+    const wSlice = walls.slice(w0);
+    const rSlice = roofs.slice(r0);
+    if (wSlice.length === 0 && rSlice.length === 0) continue;
+    let minLngR = Infinity;
+    let maxLngR = -Infinity;
+    let minLatR = Infinity;
+    let maxLatR = -Infinity;
+    for (const [lng, lat] of ring) {
+      if (lng < minLngR) minLngR = lng;
+      if (lng > maxLngR) maxLngR = lng;
+      if (lat < minLatR) minLatR = lat;
+      if (lat > maxLatR) maxLatR = lat;
+    }
+    let maxH = Math.max(minHeight + 4, rawHeight);
+    for (const f of wSlice) if (f.properties.height > maxH) maxH = f.properties.height;
+    for (const f of rSlice) if (f.properties.height > maxH) maxH = f.properties.height;
+    groups.push({
+      id: `b:${i}:${Math.round(m.cx * 10000)}:${Math.round(m.cy * 10000)}`,
+      cx: m.cx,
+      cy: m.cy,
+      halfEastM: Math.max(2, (maxLngR - minLngR) * 0.5 * m.mPerDegLng),
+      halfNorthM: Math.max(2, (maxLatR - minLatR) * 0.5 * M_PER_DEG_LAT),
+      heightM: maxH,
+      walls: wSlice,
+      roofs: rSlice,
+    });
   }
 
   return {
     wallsFC: { type: 'FeatureCollection', features: walls },
     roofsFC: { type: 'FeatureCollection', features: roofs },
     flat2DFC: { type: 'FeatureCollection', features: flat2D },
+    groups,
   };
 }

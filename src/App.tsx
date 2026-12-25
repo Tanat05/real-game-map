@@ -7,6 +7,10 @@ import { SettingsPage } from './components/SettingsPage';
 import { CarPlayView } from './components/CarPlayView';
 import { getThemeList, getThemePack } from './textures/themePacks';
 import {
+  loadMinecraftResourcePackZip,
+  type LoadedResourcePack,
+} from './textures/resourcePackLoader';
+import {
   DEFAULT_DESTINATION,
   DEFAULT_ORIGIN,
   type WarpPreset,
@@ -69,7 +73,16 @@ export default function App() {
 
   const [themeId, setThemeId] = useState<ThemeId>('minecraft-overworld');
   const [is3D, setIs3D] = useState(true);
-  const theme = useMemo(() => getThemePack(themeId), [themeId]);
+  const [customPack, setCustomPack] = useState<LoadedResourcePack | null>(null);
+  const [loadingPack, setLoadingPack] = useState(false);
+  const baseTheme = useMemo(() => getThemePack(themeId), [themeId]);
+  const theme = useMemo(
+    () =>
+      customPack
+        ? { ...baseTheme, textures: { ...baseTheme.textures, ...customPack.overrides } }
+        : baseTheme,
+    [baseTheme, customPack],
+  );
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [carPlayMode, setCarPlayMode] = useState(false);
@@ -466,6 +479,53 @@ export default function App() {
     }
   }, [is3D, t, showToast]);
 
+  const handleUploadResourcePack = useCallback(
+    async (file: File) => {
+      setLoadingPack(true);
+      try {
+        const pack = await loadMinecraftResourcePackZip(file);
+        setCustomPack(pack);
+        const msgByLocale: Record<Locale, string> = {
+          ko: `리소스팩 적용됨: ${pack.name} (${pack.matchedBlocks}종 블록)`,
+          en: `Resource pack loaded: ${pack.name} (${pack.matchedBlocks} blocks)`,
+          ja: `リソースパック適用: ${pack.name} (${pack.matchedBlocks}種)`,
+          zh: `已加载材质包: ${pack.name} (${pack.matchedBlocks} 种方块)`,
+        };
+        showToast(msgByLocale[locale]);
+      } catch (err: any) {
+        const noTex = err?.message === 'NO_MINECRAFT_TEXTURES';
+        const errByLocale: Record<Locale, string> = noTex
+          ? {
+              ko: 'ZIP 내부에서 마인크래프트 블록 텍스처를 찾지 못했습니다 (textures/block/*.png)',
+              en: 'No Minecraft block textures found in ZIP (textures/block/*.png)',
+              ja: 'ZIP内にマイクラブロックテクスチャが見つかりません (textures/block/*.png)',
+              zh: 'ZIP 中未找到 Minecraft 方块贴图 (textures/block/*.png)',
+            }
+          : {
+              ko: `리소스팩 불러오기 실패: ${err?.message || '알 수 없는 오류'}`,
+              en: `Failed to load resource pack: ${err?.message || 'Unknown error'}`,
+              ja: `リソースパック読み込み失敗: ${err?.message || '不明なエラー'}`,
+              zh: `材质包加载失败: ${err?.message || '未知错误'}`,
+            };
+        showToast(errByLocale[locale]);
+      } finally {
+        setLoadingPack(false);
+      }
+    },
+    [locale, showToast],
+  );
+
+  const handleResetResourcePack = useCallback(() => {
+    setCustomPack(null);
+    const msgByLocale: Record<Locale, string> = {
+      ko: '기본 블록 텍스처로 복원되었습니다',
+      en: 'Restored default block textures',
+      ja: 'デフォルトのブロックテクスチャに戻しました',
+      zh: '已恢复默认方块贴图',
+    };
+    showToast(msgByLocale[locale]);
+  }, [locale, showToast]);
+
   const isNavigating = liveNav.status !== 'idle';
 
   const blockX = Math.round((viewport.lng - 126.9769) * 88000);
@@ -627,6 +687,8 @@ export default function App() {
         voiceEnabled={voiceEnabled}
         carPlayMode={carPlayMode}
         gpsPermission={gpsPermission}
+        customPack={customPack}
+        loadingPack={loadingPack}
         onClose={() => setSettingsOpen(false)}
         onSelectTheme={setThemeId}
         onSetIs3D={setIs3D}
@@ -639,6 +701,8 @@ export default function App() {
         }}
         onToggleCarPlay={() => setCarPlayMode((v) => !v)}
         onRequestGps={handleLocateMe}
+        onUploadResourcePack={handleUploadResourcePack}
+        onResetResourcePack={handleResetResourcePack}
       />
 
       {toast && (

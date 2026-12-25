@@ -17,6 +17,11 @@ import {
 import { reverseGeocode } from '../services/geocoding';
 import { haversineMeters } from '../services/routing';
 import { buildModularBuildingGeoJSON } from '../map/modularBuildings';
+import type { BuildingGroup } from '../map/koreanLandmarkBuildings';
+import {
+  splitBuildingsByRouteOcclusion,
+  toExtrusionFC,
+} from '../map/routeOcclusion';
 import { TRANSLATIONS, type Locale } from '../i18n/translations';
 
 export interface MapCanvasHandle {
@@ -45,6 +50,8 @@ interface MapCanvasProps {
 
 const SRC_MODULAR_WALLS = 'craft-modular-walls-src';
 const SRC_MODULAR_ROOFS = 'craft-modular-roofs-src';
+const SRC_MODULAR_WALLS_GHOST = 'craft-modular-walls-ghost-src';
+const SRC_MODULAR_ROOFS_GHOST = 'craft-modular-roofs-ghost-src';
 const SRC_MODULAR_2D = 'craft-modular-2d-src';
 const SRC_ROUTE = 'craft-route-src';
 const SRC_ROUTE_PASSED = 'craft-route-passed-src';
@@ -129,6 +136,12 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
   if (!map.getSource(SRC_MODULAR_ROOFS)) {
     map.addSource(SRC_MODULAR_ROOFS, { type: 'geojson', data: emptyFC() });
   }
+  if (!map.getSource(SRC_MODULAR_WALLS_GHOST)) {
+    map.addSource(SRC_MODULAR_WALLS_GHOST, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_MODULAR_ROOFS_GHOST)) {
+    map.addSource(SRC_MODULAR_ROOFS_GHOST, { type: 'geojson', data: emptyFC() });
+  }
   if (!map.getSource(SRC_MODULAR_2D)) {
     map.addSource(SRC_MODULAR_2D, { type: 'geojson', data: emptyFC() });
   }
@@ -212,7 +225,6 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-extrusion-base': ['get', 'base'],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-opacity': 1,
-          'fill-extrusion-opacity-transition': { duration: 350, delay: 0 },
           'fill-extrusion-vertical-gradient': true,
         },
       },
@@ -231,7 +243,64 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-extrusion-base': ['get', 'base'],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-opacity': 1,
-          'fill-extrusion-opacity-transition': { duration: 350, delay: 0 },
+          'fill-extrusion-vertical-gradient': false,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+
+  // Translucent ghost layers ONLY for buildings blocking the active route or player
+  if (!map.getLayer('craft-modular-walls-ghost')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-walls-ghost',
+        type: 'fill-extrusion',
+        source: SRC_MODULAR_WALLS_GHOST,
+        minzoom: 13.8,
+        paint: {
+          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-base': ['get', 'base'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14.0,
+            0.34,
+            16.0,
+            0.24,
+            17.5,
+            0.18,
+          ],
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+  if (!map.getLayer('craft-modular-roofs-ghost')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-roofs-ghost',
+        type: 'fill-extrusion',
+        source: SRC_MODULAR_ROOFS_GHOST,
+        minzoom: 13.8,
+        paint: {
+          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-base': ['get', 'base'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-opacity': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14.0,
+            0.34,
+            16.0,
+            0.24,
+            17.5,
+            0.18,
+          ],
           'fill-extrusion-vertical-gradient': false,
         },
       },
@@ -371,6 +440,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     const styleReadyRef = useRef(false);
     const appliedStyleKeyRef = useRef<string>('');
     const lastCameraFollowRef = useRef<number>(0);
+    const buildingGroupsRef = useRef<BuildingGroup[]>([]);
+    const lastOcclusionSigRef = useRef<string>('');
+    const lastOcclusionRunRef = useRef<number>(0);
 
     const latestRef = useRef({
       theme,
@@ -399,23 +471,62 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       onUserDragMap,
     };
 
+    const applyOcclusionSplit = (map: MapLibreMap, force = false) => {
+      if (!styleReadyRef.current) return;
+      const wallsSrc = map.getSource(SRC_MODULAR_WALLS) as maplibregl.GeoJSONSource | undefined;
+      const roofsSrc = map.getSource(SRC_MODULAR_ROOFS) as maplibregl.GeoJSONSource | undefined;
+      const ghostWallsSrc = map.getSource(SRC_MODULAR_WALLS_GHOST) as maplibregl.GeoJSONSource | undefined;
+      const ghostRoofsSrc = map.getSource(SRC_MODULAR_ROOFS_GHOST) as maplibregl.GeoJSONSource | undefined;
+      if (!wallsSrc || !roofsSrc || !ghostWallsSrc || !ghostRoofsSrc) return;
+
+      const s = latestRef.current;
+      if (!s.is3D || map.getZoom() < 13.8) {
+        if (force || lastOcclusionSigRef.current !== 'empty-2d') {
+          lastOcclusionSigRef.current = 'empty-2d';
+          wallsSrc.setData(emptyFC());
+          roofsSrc.setData(emptyFC());
+          ghostWallsSrc.setData(emptyFC());
+          ghostRoofsSrc.setData(emptyFC());
+        }
+        return;
+      }
+
+      const bounds = map.getBounds();
+      const center = map.getCenter();
+      const result = splitBuildingsByRouteOcclusion(
+        buildingGroupsRef.current,
+        s.route?.geometry ?? null,
+        s.liveNav.position,
+        s.is3D,
+        {
+          center: { lng: center.lng, lat: center.lat },
+          west: bounds.getWest(),
+          east: bounds.getEast(),
+          south: bounds.getSouth(),
+          north: bounds.getNorth(),
+          bearingDeg: map.getBearing(),
+          pitchDeg: map.getPitch(),
+        },
+      );
+
+      if (!force && result.signature === lastOcclusionSigRef.current) {
+        return;
+      }
+      lastOcclusionSigRef.current = result.signature;
+
+      wallsSrc.setData(toExtrusionFC(result.opaqueWalls));
+      roofsSrc.setData(toExtrusionFC(result.opaqueRoofs));
+      ghostWallsSrc.setData(toExtrusionFC(result.ghostWalls));
+      ghostRoofsSrc.setData(toExtrusionFC(result.ghostRoofs));
+    };
+
     const syncOverlays = (map: MapLibreMap) => {
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
       ensureOverlayLayers(map, s.theme);
 
-      // Smoothly fade 3D buildings when zoomed in so routes are never hidden behind them
-      const hasRoute = Boolean(s.route && s.route.geometry.length >= 2);
-      const buildingOpacityExpr: any = hasRoute
-        ? ['interpolate', ['linear'], ['zoom'], 14.5, 0.96, 16.0, 0.52, 17.2, 0.14]
-        : ['interpolate', ['linear'], ['zoom'], 16.8, 1.0, 18.2, 0.45];
-
-      if (map.getLayer('craft-modular-walls')) {
-        map.setPaintProperty('craft-modular-walls', 'fill-extrusion-opacity', buildingOpacityExpr);
-      }
-      if (map.getLayer('craft-modular-roofs')) {
-        map.setPaintProperty('craft-modular-roofs', 'fill-extrusion-opacity', buildingOpacityExpr);
-      }
+      // Re-split ONLY route-occluding 3D buildings into the translucent ghost layer
+      applyOcclusionSplit(map, false);
 
       const routeSrc = map.getSource(SRC_ROUTE) as maplibregl.GeoJSONSource | undefined;
       if (routeSrc) {
@@ -514,25 +625,35 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (!styleReadyRef.current) return;
         const wallsSrc = map.getSource(SRC_MODULAR_WALLS) as maplibregl.GeoJSONSource | undefined;
         const roofsSrc = map.getSource(SRC_MODULAR_ROOFS) as maplibregl.GeoJSONSource | undefined;
+        const ghostWallsSrc = map.getSource(SRC_MODULAR_WALLS_GHOST) as maplibregl.GeoJSONSource | undefined;
+        const ghostRoofsSrc = map.getSource(SRC_MODULAR_ROOFS_GHOST) as maplibregl.GeoJSONSource | undefined;
         const flatSrc = map.getSource(SRC_MODULAR_2D) as maplibregl.GeoJSONSource | undefined;
-        if (!wallsSrc || !roofsSrc || !flatSrc) return;
+        if (!wallsSrc || !roofsSrc || !ghostWallsSrc || !ghostRoofsSrc || !flatSrc) return;
 
         if (map.getZoom() < 13.8) {
+          buildingGroupsRef.current = [];
+          lastOcclusionSigRef.current = 'empty-zoom';
           wallsSrc.setData(emptyFC());
           roofsSrc.setData(emptyFC());
+          ghostWallsSrc.setData(emptyFC());
+          ghostRoofsSrc.setData(emptyFC());
           flatSrc.setData(emptyFC());
           return;
         }
 
         const is3DMode = latestRef.current.is3D;
-        const { wallsFC, roofsFC, flat2DFC } = buildModularBuildingGeoJSON(map, is3DMode);
+        const { flat2DFC, groups } = buildModularBuildingGeoJSON(map, is3DMode);
         if (is3DMode) {
-          wallsSrc.setData(wallsFC);
-          roofsSrc.setData(roofsFC);
+          buildingGroupsRef.current = groups;
           flatSrc.setData(emptyFC());
+          applyOcclusionSplit(map, true);
         } else {
+          buildingGroupsRef.current = [];
+          lastOcclusionSigRef.current = 'empty-2d';
           wallsSrc.setData(emptyFC());
           roofsSrc.setData(emptyFC());
+          ghostWallsSrc.setData(emptyFC());
+          ghostRoofsSrc.setData(emptyFC());
           flatSrc.setData(flat2DFC);
         }
       };
@@ -554,6 +675,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.on('style.load', () => {
         styleReadyRef.current = true;
+        lastOcclusionSigRef.current = '';
         registerThemeTextures(map, latestRef.current.theme);
         syncOverlays(map);
         scheduleModularRebuild(120);
@@ -572,11 +694,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       map.on('moveend', () => scheduleModularRebuild(80));
       map.on('idle', () => {
         if (map.getZoom() >= 13.8) {
-          const targetSrc = map.getSource(
-            latestRef.current.is3D ? SRC_MODULAR_WALLS : SRC_MODULAR_2D,
-          ) as maplibregl.GeoJSONSource | undefined;
-          if (targetSrc && (targetSrc as any)._data?.features?.length === 0) {
-            rebuildModularBuildings();
+          if (latestRef.current.is3D) {
+            if (buildingGroupsRef.current.length === 0) {
+              rebuildModularBuildings();
+            }
+          } else {
+            const flatSrc = map.getSource(SRC_MODULAR_2D) as maplibregl.GeoJSONSource | undefined;
+            if (flatSrc && (flatSrc as any)._data?.features?.length === 0) {
+              rebuildModularBuildings();
+            }
           }
         }
       });
@@ -589,6 +715,20 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           zoom: map.getZoom(),
           bearing: map.getBearing(),
         });
+
+        // Dynamically re-classify occluding buildings while panning/rotating/pitching during navigation
+        if (
+          styleReadyRef.current &&
+          latestRef.current.is3D &&
+          latestRef.current.route &&
+          buildingGroupsRef.current.length > 0
+        ) {
+          const now = performance.now();
+          if (now - lastOcclusionRunRef.current >= 120) {
+            lastOcclusionRunRef.current = now;
+            applyOcclusionSplit(map, false);
+          }
+        }
       };
 
       map.on('move', emitViewport);
@@ -671,12 +811,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       };
     }, []);
 
-    // Hot-swap theme / 3D-2D / language style cleanly without losing route overlays
+    // Hot-swap theme / 3D-2D / language / custom resource pack cleanly without losing route overlays
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
       const nextKey = `${theme.id}:${is3D ? '3d' : '2d'}:${locale}`;
-      if (appliedStyleKeyRef.current === nextKey) return;
+      if (appliedStyleKeyRef.current === nextKey) {
+        if (styleReadyRef.current) {
+          registerThemeTextures(map, theme);
+          map.triggerRepaint();
+        }
+        return;
+      }
 
       appliedStyleKeyRef.current = nextKey;
       styleReadyRef.current = false;

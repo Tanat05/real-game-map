@@ -16,6 +16,17 @@ export interface FlatFeatureProps {
 export type ExtrusionFeature = GeoJSON.Feature<GeoJSON.Polygon, ExtrusionFeatureProps>;
 export type FlatFeature = GeoJSON.Feature<GeoJSON.Polygon, FlatFeatureProps>;
 
+export interface BuildingGroup {
+  id: string;
+  cx: number;
+  cy: number;
+  halfEastM: number;
+  halfNorthM: number;
+  heightM: number;
+  walls: ExtrusionFeature[];
+  roofs: ExtrusionFeature[];
+}
+
 export interface LandmarkZone {
   id: string;
   lng: number;
@@ -132,16 +143,48 @@ export function appendCustomLandmarks(
   roofs: ExtrusionFeature[],
   flat2D: FlatFeature[],
   is3D: boolean,
+  groups?: BuildingGroup[],
 ): void {
   const inBounds = (lng: number, lat: number) =>
     lng >= minLng && lng <= maxLng && lat >= minLat && lat <= maxLat;
+
+  const capture = (
+    id: string,
+    cx: number,
+    cy: number,
+    halfEastM: number,
+    halfNorthM: number,
+    fn: () => void,
+  ) => {
+    const w0 = walls.length;
+    const r0 = roofs.length;
+    fn();
+    if (!groups || !is3D) return;
+    const wSlice = walls.slice(w0);
+    const rSlice = roofs.slice(r0);
+    if (wSlice.length === 0 && rSlice.length === 0) return;
+    let maxH = 0;
+    for (const f of wSlice) if (f.properties.height > maxH) maxH = f.properties.height;
+    for (const f of rSlice) if (f.properties.height > maxH) maxH = f.properties.height;
+    groups.push({
+      id: `lm:${id}`,
+      cx,
+      cy,
+      halfEastM,
+      halfNorthM,
+      heightM: maxH,
+      walls: wSlice,
+      roofs: rSlice,
+    });
+  };
 
   // 1. 잠실 롯데월드타워 (Lotte World Tower) — 9-tier slender tapered megatower + split crown
   if (inBounds(127.1025, 37.5125)) {
     const cx = 127.1025;
     const cy = 37.5125;
     const rot = -12;
-    if (is3D) {
+    capture('lotte-world-tower', cx, cy, 27, 27, () => {
+      if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 52, 52, rot), 'bldgBase', 0, 14);
       pushExtrude(roofs, makeBox(cx, cy, 54, 54, rot), 'roofQuartz', 14, 16);
 
@@ -169,12 +212,14 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 52, 52, rot), 'roofQuartz');
       pushFlat(flat2D, makeBox(cx, cy, 24, 24, rot), 'roofBeacon');
     }
+    });
   }
 
   // 2. 남산서울타워 (N Seoul Tower) — Octagonal base + slender white shaft + observation pod + spire
   if (inBounds(126.9882, 37.5512)) {
     const cx = 126.9882;
     const cy = 37.5512;
+    capture('n-seoul-tower', cx, cy, 21, 21, () => {
     if (is3D) {
       pushExtrude(walls, makePolygon(cx, cy, 20, 8, 22), 'bldgBase', 0, 12);
       pushExtrude(roofs, makePolygon(cx, cy, 21, 8, 22), 'roofStone', 12, 14);
@@ -193,12 +238,14 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makePolygon(cx, cy, 20, 8, 22), 'roofCopper');
       pushFlat(flat2D, makePolygon(cx, cy, 9, 8, 22), 'roofBeacon');
     }
+    });
   }
 
   // 3. 경복궁 근정전 (Geunjeongjeon Hall) — 2-tier Woldae + Dancheong hall + 4-tier sweeping Giwa roof
   if (inBounds(126.977, 37.5786)) {
     const cx = 126.977;
     const cy = 37.5786;
+    capture('geunjeongjeon', cx, cy, 26, 22, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 44, 52, 0), 'bldgBase', 0, 3.5);
       pushExtrude(roofs, makeBox(cx, cy, 44.5, 52.5, 0), 'roofStone', 3.5, 4.5);
@@ -218,12 +265,14 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 44, 52, 0), 'roofStone');
       pushFlat(flat2D, makeBox(cx, cy, 30, 38, 0), 'roofGiwa');
     }
+    });
   }
 
   // 4. 광화문 (Gwanghwamun Gate) — Stone fortress wall + double-tier Giwa gatehouse
   if (inBounds(126.9768, 37.5759)) {
     const cx = 126.9768;
     const cy = 37.5759;
+    capture('gwanghwamun-gate', cx, cy, 23, 8.5, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 16, 46, 0), 'bldgBase', 0, 10);
       pushExtrude(roofs, makeBox(cx, cy, 16.5, 46.5, 0), 'roofStone', 10, 11.2);
@@ -236,12 +285,14 @@ export function appendCustomLandmarks(
     } else {
       pushFlat(flat2D, makeBox(cx, cy, 16, 46, 0), 'roofGiwa');
     }
+    });
   }
 
   // 5. 숭례문 (Sungnyemun / Namdaemun) — Fortress wall + double-tier Giwa gatehouse
   if (inBounds(126.9753, 37.5599)) {
     const cx = 126.9753;
     const cy = 37.5599;
+    capture('sungnyemun', cx, cy, 20, 8.5, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 16, 38, 5), 'bldgBase', 0, 10.5);
       pushExtrude(roofs, makeBox(cx, cy, 16.5, 38.5, 5), 'roofStone', 10.5, 11.6);
@@ -253,6 +304,7 @@ export function appendCustomLandmarks(
     } else {
       pushFlat(flat2D, makeBox(cx, cy, 16, 38, 5), 'roofGiwa');
     }
+    });
   }
 
   // 6. 여의도 63빌딩 (63 Building) — Iconic golden reflective glass skyscraper
@@ -260,6 +312,7 @@ export function appendCustomLandmarks(
     const cx = 126.9403;
     const cy = 37.5194;
     const rot = 22;
+    capture('building-63', cx, cy, 34, 20, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 38, 66, rot), 'bldgBase', 0, 12);
       pushExtrude(roofs, makeBox(cx, cy, 39, 67, rot), 'roofQuartz', 12, 13.5);
@@ -273,6 +326,7 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 38, 66, rot), 'wallGoldTower');
       pushFlat(flat2D, makeBox(cx, cy, 16, 38, rot), 'roofBeacon');
     }
+    });
   }
 
   // 7. 파리 에펠탑 (Eiffel Tower) — Iron lattice base + 2 decks + tapered spire + beacon
@@ -280,6 +334,7 @@ export function appendCustomLandmarks(
     const cx = 2.2945;
     const cy = 48.8584;
     const rot = 42;
+    capture('eiffel-tower', cx, cy, 35, 35, () => {
     if (is3D) {
       // 4 massive corner iron legs
       const mPerDegLng = M_PER_DEG_LAT * Math.cos((cy * Math.PI) / 180);
@@ -315,12 +370,14 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 68, 68, rot), 'roofMetal');
       pushFlat(flat2D, makeBox(cx, cy, 24, 24, rot), 'roofBeacon');
     }
+    });
   }
 
   // 8. 도쿄 타워 (Tokyo Tower) — Red & white alternating banded observation tower
   if (inBounds(139.7454, 35.6586)) {
     const cx = 139.7454;
     const cy = 35.6586;
+    capture('tokyo-tower', cx, cy, 25, 25, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 48, 48, 15), 'bldgBase', 0, 14);
       pushExtrude(roofs, makeBox(cx, cy, 50, 50, 15), 'roofTerracotta', 14, 16);
@@ -344,6 +401,7 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 48, 48, 15), 'roofTerracotta');
       pushFlat(flat2D, makeBox(cx, cy, 18, 18, 15), 'roofBeacon');
     }
+    });
   }
 
   // 9. 뉴욕 엠파이어 스테이트 빌딩 (Empire State Building) — Art Deco stepped tower
@@ -351,6 +409,7 @@ export function appendCustomLandmarks(
     const cx = -73.9857;
     const cy = 40.7484;
     const rot = 29;
+    capture('empire-state', cx, cy, 47, 30, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 58, 92, rot), 'bldgBase', 0, 24);
       pushExtrude(roofs, makeBox(cx, cy, 59, 93, rot), 'roofStone', 24, 26);
@@ -368,6 +427,7 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 58, 92, rot), 'roofStone');
       pushFlat(flat2D, makeBox(cx, cy, 22, 32, rot), 'roofBeacon');
     }
+    });
   }
 
   // 10. 런던 빅벤 (Big Ben / Elizabeth Tower) — Gothic clock tower + copper spire
@@ -375,6 +435,7 @@ export function appendCustomLandmarks(
     const cx = -0.1246;
     const cy = 51.5007;
     const rot = -8;
+    capture('big-ben', cx, cy, 9.5, 9.5, () => {
     if (is3D) {
       pushExtrude(walls, makeBox(cx, cy, 18, 18, rot), 'bldgBase', 0, 12);
       pushExtrude(walls, makeBox(cx, cy, 15, 15, rot), 'wallHall', 12, 62);
@@ -390,5 +451,6 @@ export function appendCustomLandmarks(
       pushFlat(flat2D, makeBox(cx, cy, 18, 18, rot), 'roofCopper');
       pushFlat(flat2D, makeBox(cx, cy, 8, 8, rot), 'roofBeacon');
     }
+    });
   }
 }

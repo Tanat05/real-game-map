@@ -1,5 +1,7 @@
+import { useRef } from 'react';
 import type { GameThemePack, ThemeId } from '../types/map';
 import type { LocationPermissionState } from '../services/platform';
+import type { LoadedResourcePack } from '../textures/resourcePackLoader';
 import { LOCALE_OPTIONS, TRANSLATIONS, type Locale } from '../i18n/translations';
 import { ThemeSwatchIcon } from './PixelIcons';
 
@@ -12,6 +14,8 @@ interface SettingsPageProps {
   voiceEnabled: boolean;
   carPlayMode: boolean;
   gpsPermission: LocationPermissionState;
+  customPack: LoadedResourcePack | null;
+  loadingPack: boolean;
   onClose: () => void;
   onSelectTheme: (id: ThemeId) => void;
   onSetIs3D: (is3D: boolean) => void;
@@ -19,6 +23,8 @@ interface SettingsPageProps {
   onToggleVoice: () => void;
   onToggleCarPlay: () => void;
   onRequestGps: () => void;
+  onUploadResourcePack: (file: File) => void;
+  onResetResourcePack: () => void;
 }
 
 const SETTINGS_COPY: Record<
@@ -28,6 +34,13 @@ const SETTINGS_COPY: Record<
     subtitle: string;
     close: string;
     sectionTheme: string;
+    sectionPack: string;
+    packLabel: string;
+    packDesc: string;
+    packLoaded: (name: string, count: number) => string;
+    packUploadBtn: string;
+    packLoading: string;
+    packResetBtn: string;
     sectionDisplay: string;
     viewModeLabel: string;
     viewModeDesc: string;
@@ -48,9 +61,16 @@ const SETTINGS_COPY: Record<
 > = {
   ko: {
     title: '설정',
-    subtitle: '지도 테마, 보기 모드, 언어 및 GPS 권한을 관리합니다',
+    subtitle: '지도 테마, 마인크래프트 리소스팩, 언어 및 GPS 권한을 관리합니다',
     close: '닫기',
     sectionTheme: '지도 테마',
+    sectionPack: '실제 마인크래프트 리소스팩 (.zip)',
+    packLabel: '커스텀 블록 텍스처 적용',
+    packDesc: '소지 중인 마크 리소스팩(.zip — 기본·Faithful 등)을 불러오면 실제 블록 PNG 텍스처가 즉시 적용됩니다',
+    packLoaded: (name, count) => `적용됨: ${name} (${count}종 블록)`,
+    packUploadBtn: 'ZIP 불러오기',
+    packLoading: '불러오는 중...',
+    packResetBtn: '기본값 복원',
     sectionDisplay: '보기 및 안내',
     viewModeLabel: '지도 시점',
     viewModeDesc: '3D 복셀 건물뷰 또는 2D 탑뷰 지붕 지도',
@@ -75,9 +95,16 @@ const SETTINGS_COPY: Record<
   },
   en: {
     title: 'Settings',
-    subtitle: 'Manage map theme, display mode, language, and GPS permissions',
+    subtitle: 'Manage map theme, Minecraft resource pack, language, and GPS permissions',
     close: 'Close',
     sectionTheme: 'Map Theme',
+    sectionPack: 'Real Minecraft Resource Pack (.zip)',
+    packLabel: 'Load custom block textures',
+    packDesc: 'Import your own Minecraft resource pack (.zip — Default, Faithful, etc.) to apply real block PNGs locally',
+    packLoaded: (name, count) => `Loaded: ${name} (${count} blocks)`,
+    packUploadBtn: 'Load ZIP',
+    packLoading: 'Loading...',
+    packResetBtn: 'Reset',
     sectionDisplay: 'Display & Guidance',
     viewModeLabel: 'Map View',
     viewModeDesc: '3D voxel buildings or 2D top-down roof map',
@@ -102,9 +129,16 @@ const SETTINGS_COPY: Record<
   },
   ja: {
     title: '設定',
-    subtitle: '地図テーマ・表示モード・言語・GPS権限を管理します',
+    subtitle: '地図テーマ・マイクラリソースパック・言語・GPS権限を管理します',
     close: '閉じる',
     sectionTheme: '地図テーマ',
+    sectionPack: 'マイクラ リソースパック (.zip)',
+    packLabel: '実際のブロックテクスチャを適用',
+    packDesc: 'お手持ちのリソースパック(.zip)を読み込むと実際のマイクラブロックPNGを適用できます',
+    packLoaded: (name, count) => `適用中: ${name} (${count}種)`,
+    packUploadBtn: 'ZIPを読み込む',
+    packLoading: '読み込み中...',
+    packResetBtn: 'リセット',
     sectionDisplay: '表示と案内',
     viewModeLabel: '地図の視点',
     viewModeDesc: '3Dボクセル建築または2D屋根マップ',
@@ -129,9 +163,16 @@ const SETTINGS_COPY: Record<
   },
   zh: {
     title: '设置',
-    subtitle: '管理地图主题、显示模式、语言与 GPS 定位权限',
+    subtitle: '管理地图主题、我的世界材质包、语言与 GPS 定位权限',
     close: '关闭',
     sectionTheme: '地图主题',
+    sectionPack: '我的世界材质包 (.zip)',
+    packLabel: '加载真实方块贴图',
+    packDesc: '导入你的 Minecraft 资源包 (.zip) 即可在本地实时应用真实方块 PNG 贴图',
+    packLoaded: (name, count) => `已加载: ${name} (${count} 种方块)`,
+    packUploadBtn: '导入 ZIP',
+    packLoading: '加载中...',
+    packResetBtn: '恢复默认',
     sectionDisplay: '显示与导航',
     viewModeLabel: '地图视角',
     viewModeDesc: '3D 体素建筑或 2D 俯视屋顶地图',
@@ -165,6 +206,8 @@ export function SettingsPage({
   voiceEnabled,
   carPlayMode,
   gpsPermission,
+  customPack,
+  loadingPack,
   onClose,
   onSelectTheme,
   onSetIs3D,
@@ -172,7 +215,10 @@ export function SettingsPage({
   onToggleVoice,
   onToggleCarPlay,
   onRequestGps,
+  onUploadResourcePack,
+  onResetResourcePack,
 }: SettingsPageProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   if (!open) return null;
 
   const t = TRANSLATIONS[locale];
@@ -229,6 +275,57 @@ export function SettingsPage({
                   </button>
                 );
               })}
+            </div>
+          </section>
+
+          {/* Real Minecraft Resource Pack (.zip) Loader */}
+          <section>
+            <h3 className="settings-section-title">{s.sectionPack}</h3>
+            <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="settings-row-label">{s.packLabel}</div>
+                <div className="settings-row-desc">{s.packDesc}</div>
+                {customPack && (
+                  <div style={{ marginTop: 6 }}>
+                    <span className="perm-badge granted">
+                      {s.packLoaded(customPack.name, customPack.matchedBlocks)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                <input
+                  ref={fileInputRef}
+                  id="input-resource-pack"
+                  type="file"
+                  accept=".zip,application/zip"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onUploadResourcePack(file);
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  id="btn-load-resource-pack"
+                  type="button"
+                  className="mc-btn mc-btn-primary"
+                  disabled={loadingPack}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {loadingPack ? s.packLoading : s.packUploadBtn}
+                </button>
+                {customPack && (
+                  <button
+                    id="btn-reset-resource-pack"
+                    type="button"
+                    className="mc-btn"
+                    onClick={onResetResourcePack}
+                  >
+                    {s.packResetBtn}
+                  </button>
+                )}
+              </div>
             </div>
           </section>
 
