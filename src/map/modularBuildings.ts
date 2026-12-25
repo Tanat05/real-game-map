@@ -7,6 +7,7 @@ import {
   type ExtrusionFeature,
   type FlatFeature,
 } from './koreanLandmarkBuildings';
+import { detectRegionBiome, REGION_PROFILES } from './regionalStyle';
 
 const M_PER_DEG_LAT = 111320;
 const MAX_BUILDINGS = 2200;
@@ -717,17 +718,13 @@ export function buildModularBuildingGeoJSON(
       return;
     }
 
-    // RESIDENTIAL (Cottages / Villas / Korean Apartment Bars)
+    // RESIDENTIAL (Cottages / Villas / Regional Architecture)
     if (m.areaM2 < 190 && totalH <= 13) {
-      const wallKey: keyof TextureMap = hHash > 0.45 ? 'wallWood' : 'wallBrick';
-      const roofKey: keyof TextureMap =
-        hHash < 0.28
-          ? 'roofWood'
-          : hHash < 0.58
-            ? 'roofTerracotta'
-            : hHash < 0.80
-              ? 'roofGiwa'
-              : 'roofCopper';
+      const region = REGION_PROFILES[detectRegionBiome(m.cx, m.cy)];
+      const wallIdx = Math.floor(hHash * region.residentialWalls.length) % region.residentialWalls.length;
+      const roofIdx = Math.floor((hHash * 7) * region.residentialRoofs.length) % region.residentialRoofs.length;
+      const wallKey: keyof TextureMap = region.residentialWalls[wallIdx];
+      const roofKey: keyof TextureMap = region.residentialRoofs[roofIdx];
       if (!is3D) {
         pushFlat(flat2D, ring, roofKey, purpose);
         return;

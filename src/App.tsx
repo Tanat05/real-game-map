@@ -39,6 +39,7 @@ import {
   type LiveWeatherData,
   type WeatherKind,
 } from './services/environment';
+import { detectRegionBiome, REGION_PROFILES } from './map/regionalStyle';
 import {
   DEFAULT_DISPLAY_SETTINGS,
   type LiveNavState,
@@ -927,6 +928,13 @@ export default function App() {
               <span className="env-pill-temp">{environment.weather.temperatureC}°C</span>
               <span className="env-pill-sep" aria-hidden="true">·</span>
               <span>{WEATHER_LABELS[locale][environment.weather.kind]}</span>
+              <span className="env-pill-sep" aria-hidden="true">·</span>
+              <span>
+                {(() => {
+                  const r = REGION_PROFILES[detectRegionBiome(viewport.lng, viewport.lat)];
+                  return `${r.icon} ${r.label[locale]}`;
+                })()}
+              </span>
             </button>
           )}
 
