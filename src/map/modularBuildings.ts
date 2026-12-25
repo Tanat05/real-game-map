@@ -313,15 +313,27 @@ function classifyBuildingPurpose(
   return 'residential';
 }
 
+export interface NavigationLookahead {
+  /** Upcoming route coordinates [lng, lat] ahead of the vehicle */
+  aheadPoints?: [number, number][];
+  /** Vehicle heading in degrees (0 = North, 90 = East) */
+  bearing?: number;
+  /** Vehicle center position */
+  vehiclePos?: { lng: number; lat: number };
+}
+
 /**
  * Generates size-, shape-, and purpose-aware modular Minecraft voxel buildings
  * (`wallsFC` + `roofsFC` for 3D mode, `flat2DFC` for rich top-down 2D mode),
  * plus custom multi-tier Korean voxel landmarks.
+ * When `lookahead` is supplied during navigation, bounds extend forward along
+ * the route/heading so upcoming buildings are pre-built before the camera arrives.
  */
 export function buildModularBuildingGeoJSON(
   map: MapLibreMap,
   is3D = true,
   buildingStyle: BuildingStyleMode = 'blocks',
+  lookahead?: NavigationLookahead,
 ): ModularBuildingCollections {
   const walls: ExtrusionFeature[] = [];
   const roofs: ExtrusionFeature[] = [];
@@ -329,13 +341,47 @@ export function buildModularBuildingGeoJSON(
   const groups: BuildingGroup[] = [];
 
   const bounds = map.getBounds();
-  const padLng = (bounds.getEast() - bounds.getWest()) * 0.14;
-  const padLat = (bounds.getNorth() - bounds.getSouth()) * 0.14;
-  const minLng = bounds.getWest() - padLng;
-  const maxLng = bounds.getEast() + padLng;
-  const minLat = bounds.getSouth() - padLat;
-  const maxLat = bounds.getNorth() + padLat;
+  const basePadFactor = lookahead ? 0.24 : 0.16;
+  const padLng = (bounds.getEast() - bounds.getWest()) * basePadFactor;
+  const padLat = (bounds.getNorth() - bounds.getSouth()) * basePadFactor;
+  let minLng = bounds.getWest() - padLng;
+  let maxLng = bounds.getEast() + padLng;
+  let minLat = bounds.getSouth() - padLat;
+  let maxLat = bounds.getNorth() + padLat;
   const center = map.getCenter();
+  let focusLng = center.lng;
+  let focusLat = center.lat;
+
+  if (lookahead?.vehiclePos) {
+    const mPerDegLng = Math.max(1000, M_PER_DEG_LAT * Math.cos((lookahead.vehiclePos.lat * Math.PI) / 180));
+    const aheadDistM = 480;
+    const bearingRad = ((lookahead.bearing ?? 0) * Math.PI) / 180;
+    const fwdLng = lookahead.vehiclePos.lng + (Math.sin(bearingRad) * aheadDistM) / mPerDegLng;
+    const fwdLat = lookahead.vehiclePos.lat + (Math.cos(bearingRad) * aheadDistM) / M_PER_DEG_LAT;
+    const marginLng = 280 / mPerDegLng;
+    const marginLat = 280 / M_PER_DEG_LAT;
+
+    minLng = Math.min(minLng, fwdLng - marginLng);
+    maxLng = Math.max(maxLng, fwdLng + marginLng);
+    minLat = Math.min(minLat, fwdLat - marginLat);
+    maxLat = Math.max(maxLat, fwdLat + marginLat);
+
+    // Shift priority focus forward along the direction of travel
+    focusLng = lookahead.vehiclePos.lng + (Math.sin(bearingRad) * 260) / mPerDegLng;
+    focusLat = lookahead.vehiclePos.lat + (Math.cos(bearingRad) * 260) / M_PER_DEG_LAT;
+  }
+
+  if (lookahead?.aheadPoints && lookahead.aheadPoints.length > 0) {
+    const mPerDegLng = Math.max(1000, M_PER_DEG_LAT * Math.cos((center.lat * Math.PI) / 180));
+    const corridorLng = 220 / mPerDegLng;
+    const corridorLat = 220 / M_PER_DEG_LAT;
+    for (const [pLng, pLat] of lookahead.aheadPoints) {
+      if (pLng - corridorLng < minLng) minLng = pLng - corridorLng;
+      if (pLng + corridorLng > maxLng) maxLng = pLng + corridorLng;
+      if (pLat - corridorLat < minLat) minLat = pLat - corridorLat;
+      if (pLat + corridorLat > maxLat) maxLat = pLat + corridorLat;
+    }
+  }
 
   // Gather nearby POI hints for purpose-based architecture
   const poiHints: PoiHint[] = [];
@@ -409,8 +455,8 @@ export function buildModularBuildingGeoJSON(
       if (seen.has(key)) continue;
       seen.add(key);
 
-      const dLng = (m.cx - center.lng) * m.mPerDegLng;
-      const dLat = (m.cy - center.lat) * M_PER_DEG_LAT;
+      const dLng = (m.cx - focusLng) * m.mPerDegLng;
+      const dLat = (m.cy - focusLat) * M_PER_DEG_LAT;
       const distSq = dLng * dLng + dLat * dLat;
       const priority = rawH * 150 + Math.sqrt(m.areaM2) * 20 - distSq * 0.002;
 

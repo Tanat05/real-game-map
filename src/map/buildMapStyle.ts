@@ -54,17 +54,37 @@ function setPatternImage(
  * Registers all procedural pixel textures and navigation sprites into the
  * current MapLibre style. Must be called on every `style.load` because
  * `map.setStyle(...)` clears previously registered images.
+ *
+ * Because MapLibre GL doubles pattern world-scale at every integer zoom,
+ * halving pixelRatio (32 → 16 → 8 → 4 → 2) EXACTLY at integer zoom boundaries
+ * (14, 15, 16, 17, 18) keeps every window and block locked to constant real-world
+ * meters with ZERO window-count jumping across zooms!
  */
-function patternPixelRatio(_key: keyof TextureMap): number {
-  // All 16×16 blocks are upscaled 4× to 64×64, and all 32×32 walls are upscaled
-  // 4× to 128×128. Exact power-of-2 pixelRatios (4, 8, 16) keep Minecraft
-  // blocks locked to real-world scale across zooms with zero fractional moiré.
-  return 4;
-}
 
 export function texLodExpr(key: keyof TextureMap): any {
   const base = texId(key);
-  return ['step', ['zoom'], `${base}__f`, 15.6, `${base}__m`, 16.9, base];
+  return [
+    'step',
+    ['zoom'],
+    `${base}__z14`,
+    15,
+    `${base}__z15`,
+    16,
+    `${base}__z16`,
+    17,
+    base,
+    18,
+    `${base}__z18`,
+  ];
+}
+
+function registerZoomTiers(map: MapLibreMap, id: string, imgData: ImageData): void {
+  // z < 15: ratio 32 | z 15–16: ratio 16 | z 16–17: ratio 8 | z 17–18: ratio 4 | z >= 18: ratio 2
+  setPatternImage(map, `${id}__z14`, imgData, 32);
+  setPatternImage(map, `${id}__z15`, imgData, 16);
+  setPatternImage(map, `${id}__z16`, imgData, 8);
+  setPatternImage(map, id, imgData, 4);
+  setPatternImage(map, `${id}__z18`, imgData, 2);
 }
 
 export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): void {
@@ -72,18 +92,13 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   for (const key of keys) {
     const id = texId(key);
     const imgData = theme.textures[key];
-    const baseRatio = patternPixelRatio(key);
-    setPatternImage(map, id, imgData, baseRatio);
-    setPatternImage(map, `${id}__m`, imgData, baseRatio * 2);
-    setPatternImage(map, `${id}__f`, imgData, baseRatio * 4);
+    registerZoomTiers(map, id, imgData);
   }
 
-  // Register authentic 2D Minecraft Map item textures at exact integer pixelRatios (4, 8)
+  // Register authentic 2D Minecraft Map item textures at matching integer zoom tiers
   const map2dTextures = create2DMapTextures();
   for (const [id, imgData] of Object.entries(map2dTextures)) {
-    setPatternImage(map, id, imgData, 4);
-    setPatternImage(map, `${id}__m`, imgData, 8);
-    setPatternImage(map, `${id}__f`, imgData, 16);
+    registerZoomTiers(map, id, imgData);
   }
 
   // Register Minecraft pixel-art POI sprites (steak, cafe, monument, rail, etc.)
@@ -201,11 +216,15 @@ export function buildMapStyle(
   const lodPat = (id: string): any => [
     'step',
     ['zoom'],
-    `${id}__f`,
-    15.6,
-    `${id}__m`,
-    16.9,
+    `${id}__z14`,
+    15,
+    `${id}__z15`,
+    16,
+    `${id}__z16`,
+    17,
     id,
+    18,
+    `${id}__z18`,
   ];
 
   const layers: StyleSpecification['layers'] = [

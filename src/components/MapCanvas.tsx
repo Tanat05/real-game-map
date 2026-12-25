@@ -199,11 +199,15 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-pattern': [
             'step',
             ['zoom'],
-            ['concat', ['get', 'tex'], '__f'],
-            15.6,
-            ['concat', ['get', 'tex'], '__m'],
-            16.9,
+            ['concat', ['get', 'tex'], '__z14'],
+            15,
+            ['concat', ['get', 'tex'], '__z15'],
+            16,
+            ['concat', ['get', 'tex'], '__z16'],
+            17,
             ['get', 'tex'],
+            18,
+            ['concat', ['get', 'tex'], '__z18'],
           ],
           'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.4, 14.8, 1],
         },
@@ -329,11 +333,15 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
   const modularPatternExpr: any = [
     'step',
     ['zoom'],
-    ['concat', ['get', 'tex'], '__f'],
-    15.6,
-    ['concat', ['get', 'tex'], '__m'],
-    16.9,
+    ['concat', ['get', 'tex'], '__z14'],
+    15,
+    ['concat', ['get', 'tex'], '__z15'],
+    16,
+    ['concat', ['get', 'tex'], '__z16'],
+    17,
     ['get', 'tex'],
+    18,
+    ['concat', ['get', 'tex'], '__z18'],
   ];
 
   if (!map.getLayer('craft-modular-walls')) {
@@ -884,7 +892,47 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
         const is3DMode = latestRef.current.is3D;
         const buildingStyle = latestRef.current.displaySettings.buildingStyle ?? 'blocks';
-        const { flat2DFC, groups } = buildModularBuildingGeoJSON(map, is3DMode, buildingStyle);
+        const curRoute = latestRef.current.route;
+        const nav = latestRef.current.liveNav;
+        const isNavActive = nav.status === 'simulating' || nav.status === 'gps';
+
+        // Build directional forward lookahead along the upcoming 650m of the route
+        let lookahead:
+          | { aheadPoints?: [number, number][]; bearing?: number; vehiclePos?: { lng: number; lat: number } }
+          | undefined;
+        if (isNavActive && nav.position) {
+          const aheadPoints: [number, number][] = [];
+          if (curRoute && curRoute.geometry.length > 0) {
+            const startD = nav.traveledDistance;
+            const endD = startD + 650;
+            const cum = curRoute.cumulativeDistances;
+            for (let i = 0; i < curRoute.geometry.length; i++) {
+              const d = cum[i] ?? 0;
+              if (d >= startD && d <= endD) {
+                aheadPoints.push(curRoute.geometry[i]);
+              }
+              if (d > endD) break;
+            }
+          }
+          lookahead = {
+            aheadPoints: aheadPoints.length > 0 ? aheadPoints : undefined,
+            bearing: nav.bearing,
+            vehiclePos: nav.position,
+          };
+        }
+
+        const { flat2DFC, groups } = buildModularBuildingGeoJSON(
+          map,
+          is3DMode,
+          buildingStyle,
+          lookahead,
+        );
+        const curCenter = map.getCenter();
+        lastBuildRef.centerLng = curCenter.lng;
+        lastBuildRef.centerLat = curCenter.lat;
+        lastBuildRef.zoom = map.getZoom();
+        lastBuildRef.time = performance.now();
+
         if (is3DMode) {
           buildingGroupsRef.current = groups;
           flatSrc.setData(emptyFC());
@@ -900,10 +948,45 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
       };
 
-      (map as any).__craftRebuildBuildings = rebuildModularBuildings;
+      const lastBuildRef = {
+        centerLng: 0,
+        centerLat: 0,
+        zoom: 0,
+        time: 0,
+      };
+
+      (map as any).__craftRebuildBuildings = () => {
+        lastBuildRef.time = 0;
+        rebuildModularBuildings();
+      };
 
       let modularTimer: number | null = null;
-      const scheduleModularRebuild = (delayMs = 150) => {
+      const scheduleModularRebuild = (delayMs = 140, forceThrottle = false) => {
+        const now = performance.now();
+        // During continuous 60fps jumpTo camera following, NEVER cancel/starve a pending timer!
+        if (forceThrottle) {
+          if (now - lastBuildRef.time >= 420) {
+            if (modularTimer) {
+              window.clearTimeout(modularTimer);
+              modularTimer = null;
+            }
+            rebuildModularBuildings();
+            return;
+          }
+          if (!modularTimer) {
+            const wait = Math.max(60, 420 - (now - lastBuildRef.time));
+            modularTimer = window.setTimeout(() => {
+              modularTimer = null;
+              rebuildModularBuildings();
+            }, wait);
+          }
+          return;
+        }
+
+        // Standard pan/zoom: debounce briefly, but cap max-wait so continuous drags also rebuild
+        if (now - lastBuildRef.time >= 480 && modularTimer) {
+          return;
+        }
         if (modularTimer) window.clearTimeout(modularTimer);
         modularTimer = window.setTimeout(() => {
           modularTimer = null;
@@ -920,6 +1003,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       map.on('style.load', () => {
         styleReadyRef.current = true;
         lastOcclusionSigRef.current = '';
+        lastBuildRef.time = 0;
         registerThemeTextures(map, latestRef.current.theme);
         syncOverlays(map);
         scheduleModularRebuild(120);
@@ -931,11 +1015,31 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           e.isSourceLoaded &&
           map.getZoom() >= 14.2
         ) {
-          scheduleModularRebuild(180);
+          const navStatus = latestRef.current.liveNav.status;
+          const isNav = navStatus === 'simulating' || navStatus === 'gps';
+          scheduleModularRebuild(160, isNav);
         }
       });
 
-      map.on('moveend', () => scheduleModularRebuild(80));
+      map.on('moveend', () => {
+        const navStatus = latestRef.current.liveNav.status;
+        const isNav = navStatus === 'simulating' || navStatus === 'gps';
+        if (isNav) {
+          // Only trigger rebuild when we've driven >= 110m or zoomed >= 0.35 (never starve!)
+          const c = map.getCenter();
+          const movedM = haversineMeters(
+            { lng: lastBuildRef.centerLng, lat: lastBuildRef.centerLat },
+            { lng: c.lng, lat: c.lat },
+          );
+          const zoomDelta = Math.abs(map.getZoom() - lastBuildRef.zoom);
+          if (lastBuildRef.time === 0 || movedM >= 110 || zoomDelta >= 0.35) {
+            scheduleModularRebuild(120, true);
+          }
+          return;
+        }
+        scheduleModularRebuild(80, false);
+      });
+
       map.on('idle', () => {
         if (map.getZoom() >= 14.2) {
           if (latestRef.current.is3D) {
@@ -1099,8 +1203,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
                 ? Math.floor(tick / 3) % frames.length
                 : tick % frames.length;
             map.updateImage(id, frames[frameIdx]);
-            if (map.hasImage(`${id}__m`)) map.updateImage(`${id}__m`, frames[frameIdx]);
-            if (map.hasImage(`${id}__f`)) map.updateImage(`${id}__f`, frames[frameIdx]);
+            for (const suffix of ['__z14', '__z15', '__z16', '__z18']) {
+              if (map.hasImage(`${id}${suffix}`)) {
+                map.updateImage(`${id}${suffix}`, frames[frameIdx]);
+              }
+            }
             updated = true;
           }
         }
