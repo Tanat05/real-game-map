@@ -51,12 +51,8 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   if (map.hasImage(SPRITE_DEST)) map.updateImage(SPRITE_DEST, destImg);
   else map.addImage(SPRITE_DEST, destImg, { pixelRatio: 2 });
 
-  // Player directional arrow matched to theme route core color
-  const playerImg = createPlayerArrowSprite(
-    theme.palette.routeCore,
-    theme.palette.routeCasing,
-    '#ffffff',
-  );
+  // Player directional pointer (authentic Minecraft in-game white map pointer)
+  const playerImg = createPlayerArrowSprite();
   if (map.hasImage(SPRITE_PLAYER)) map.updateImage(SPRITE_PLAYER, playerImg);
   else map.addImage(SPRITE_PLAYER, playerImg, { pixelRatio: 2 });
 }

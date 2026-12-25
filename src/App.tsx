@@ -399,6 +399,11 @@ export default function App() {
   const handleLocateMe = useCallback(async () => {
     try {
       const pos = await platform.getCurrentPosition();
+      setLiveNav((prev) => ({
+        ...prev,
+        position: pos.coords,
+        bearing: pos.heading ?? prev.bearing,
+      }));
       mapRef.current?.flyTo(pos.coords, 16.2, is3D ? 55 : 0);
       showToast(t.toastLocated);
     } catch (err: any) {

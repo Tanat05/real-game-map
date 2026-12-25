@@ -243,33 +243,37 @@ export function buildSpriteFromAscii(
   return new ImageData(out, tw, th);
 }
 
-/** Generate pixel-art directional arrow for live player navigation marker */
-export function createPlayerArrowSprite(fill = '#38f5e6', outline = '#0f2326', accent = '#ffffff'): ImageData {
+/**
+ * Generate the iconic Minecraft in-game map white directional player pointer
+ * (`map_icons.png` style): crisp white arrowhead with subtle gray bevel shading
+ * and a bold black pixel outline, upscaled 3× to 48×48.
+ */
+export function createPlayerArrowSprite(): ImageData {
   const rows = [
     '.......OO.......',
-    '......OAAO......',
-    '.....OAFFAO.....',
-    '....OAFWWFAO....',
-    '...OAFWWWWFAO...',
-    '...OAFFWWFFAO...',
-    '..OAFFFFFFFFAO..',
-    '..OFFFFFFFFFFO..',
-    '.OFFFFFFFFFFFFO.',
-    '.OFFFFOOOOFFFFO.',
-    'OFFFFO....OFFFFO',
-    'OFFFO......OFFFO',
-    'OFFO........OFFO',
-    '.OO..........OO.',
-    '................',
+    '......OWWO......',
+    '......OWGO......',
+    '.....OWWWGO.....',
+    '.....OWWWGO.....',
+    '....OWWWWWGO....',
+    '....OWWWWWGO....',
+    '...OWWWWWWWGO...',
+    '...OWWWWWWWGO...',
+    '..OWWWWWWWWWGO..',
+    '..OWWWGGGGGGGO..',
+    '.OWWWGGBBGGBGGO.',
+    '.OWWGOO..OOGGGO.',
+    '.OGGO......OGGO.',
+    '..OO........OO..',
     '................',
   ];
   return buildSpriteFromAscii(
     rows,
     {
-      O: outline,
-      F: fill,
-      A: accent,
-      W: '#d8ffff',
+      O: '#141414',
+      W: '#ffffff',
+      G: '#d4d4d4',
+      B: '#b0b0b0',
     },
     3,
   );
