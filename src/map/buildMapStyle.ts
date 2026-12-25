@@ -511,6 +511,18 @@ export function buildMapStyle(
       ? '#695430'
       : '#b8944f';
 
+  // Shared exact width expressions so bridges and regular roads ALWAYS match 1:1
+  const pathCasingW: any = ['interpolate', ['linear'], ['zoom'], 13.8, 2.2, 16, 5.5, 18, 10.5];
+  const pathFillW: any = ['interpolate', ['linear'], ['zoom'], 13.8, 1.5, 16, 4.2, 18, 8.2];
+  const minorCasingW: any = ['interpolate', ['linear'], ['zoom'], 12.5, 1.8, 15, 6, 17, 13, 19, 24];
+  const minorFillW: any = ['interpolate', ['linear'], ['zoom'], 12.5, 1.1, 15, 4.4, 17, 10, 19, 20];
+  const primaryCasingW: any = ['interpolate', ['linear'], ['zoom'], 9, 1.5, 12, 4.5, 15, 13, 17, 25, 19, 44];
+  const primaryFillW: any = ['interpolate', ['linear'], ['zoom'], 9, 0.9, 12, 3.2, 15, 10.2, 17, 20.5, 19, 38];
+  const highwayCasingW: any = ['interpolate', ['linear'], ['zoom'], 6, 1.6, 10, 4.5, 13, 10, 15, 18, 17, 32, 19, 54];
+  const highwayFillW: any = ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 3.2, 13, 7.6, 15, 14.5, 17, 26.5, 19, 46];
+  const primaryDashW: any = ['interpolate', ['linear'], ['zoom'], 14.5, 0.8, 17, 1.6];
+  const highwayDashW: any = ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 2];
+
   // --- AEROWAYS ---
   layers.push(
     {
@@ -531,12 +543,12 @@ export function buildMapStyle(
       source: 'openmaptiles',
       'source-layer': 'transportation',
       minzoom: 13.8,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': theme.isDark ? '#3d301c' : '#7a5d2e',
         'line-opacity': 0.52,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13.8, 2.2, 16, 5.5, 18, 10.5],
+        'line-width': pathCasingW,
       },
     },
     {
@@ -545,11 +557,11 @@ export function buildMapStyle(
       source: 'openmaptiles',
       'source-layer': 'transportation',
       minzoom: 13.8,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': roadPathColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13.8, 1.5, 16, 4.2, 18, 8.2],
+        'line-width': pathFillW,
       },
     },
     {
@@ -558,7 +570,7 @@ export function buildMapStyle(
       source: 'openmaptiles',
       'source-layer': 'transportation',
       minzoom: 14.4,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-pattern': texId('roadPath'),
@@ -583,11 +595,11 @@ export function buildMapStyle(
           ['linear'],
           ['zoom'],
           10,
-          ['match', ['get', 'class'], ['motorway', 'trunk'], 4.0, ['primary', 'secondary', 'tertiary'], 2.2, 1.0],
-          14,
-          ['match', ['get', 'class'], ['motorway', 'trunk'], 12, ['primary', 'secondary', 'tertiary'], 8, ['minor', 'service', 'track'], 4.5, 2.2],
+          ['match', ['get', 'class'], ['motorway', 'trunk'], 4.5, ['primary', 'secondary', 'tertiary'], 2.5, 1.0],
+          15,
+          ['match', ['get', 'class'], ['motorway', 'trunk'], 18, ['primary', 'secondary', 'tertiary'], 13, ['minor', 'service'], 6, 4.2],
           17,
-          ['match', ['get', 'class'], ['motorway', 'trunk'], 28, ['primary', 'secondary', 'tertiary'], 21, ['minor', 'service', 'track'], 11, 5.5],
+          ['match', ['get', 'class'], ['motorway', 'trunk'], 32, ['primary', 'secondary', 'tertiary'], 25, ['minor', 'service'], 13, 8],
         ],
       },
     },
@@ -606,11 +618,11 @@ export function buildMapStyle(
           ['linear'],
           ['zoom'],
           10,
-          ['match', ['get', 'class'], ['motorway', 'trunk'], 2.8, ['primary', 'secondary', 'tertiary'], 1.4, 0.6],
-          14,
-          ['match', ['get', 'class'], ['motorway', 'trunk'], 9.2, ['primary', 'secondary', 'tertiary'], 5.8, ['minor', 'service', 'track'], 3.0, 1.4],
+          ['match', ['get', 'class'], ['motorway', 'trunk'], 3.2, ['primary', 'secondary', 'tertiary'], 1.6, 0.6],
+          15,
+          ['match', ['get', 'class'], ['motorway', 'trunk'], 14.5, ['primary', 'secondary', 'tertiary'], 10.2, ['minor', 'service'], 4.4, 2.8],
           17,
-          ['match', ['get', 'class'], ['motorway', 'trunk'], 22.5, ['primary', 'secondary', 'tertiary'], 16.5, ['minor', 'service', 'track'], 8.0, 3.6],
+          ['match', ['get', 'class'], ['motorway', 'trunk'], 26.5, ['primary', 'secondary', 'tertiary'], 20.5, ['minor', 'service'], 10, 6.2],
         ],
       },
     },
@@ -624,7 +636,7 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': p.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.8, 15, 6, 17, 13, 19, 24],
+        'line-width': minorCasingW,
       },
     },
     {
@@ -637,7 +649,7 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': roadMinorColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.1, 15, 4.4, 17, 10, 19, 20],
+        'line-width': minorFillW,
       },
     },
     {
@@ -664,7 +676,7 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': p.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 12, 4.5, 15, 13, 17, 25, 19, 44],
+        'line-width': primaryCasingW,
       },
     },
     {
@@ -676,7 +688,7 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': roadPrimaryColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 12, 3.2, 15, 10.2, 17, 20.5, 19, 38],
+        'line-width': primaryFillW,
       },
     },
     {
@@ -699,11 +711,11 @@ export function buildMapStyle(
       source: 'openmaptiles',
       'source-layer': 'transportation',
       minzoom: 14.5,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['primary', 'secondary']]]],
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['primary', 'secondary']]]],
       paint: {
         'line-color': p.primaryLineMark,
         'line-opacity': 0.72,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 14.5, 0.8, 17, 1.6],
+        'line-width': primaryDashW,
         'line-dasharray': [2.5, 3],
       },
     },
@@ -717,7 +729,7 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': p.roadCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.6, 10, 4.5, 13, 10, 15, 18, 17, 32, 19, 54],
+        'line-width': highwayCasingW,
       },
     },
     {
@@ -729,7 +741,7 @@ export function buildMapStyle(
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: {
         'line-color': roadHighwayColor,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 3.2, 13, 7.6, 15, 14.5, 17, 26.5, 19, 46],
+        'line-width': highwayFillW,
       },
     },
     {
@@ -752,113 +764,142 @@ export function buildMapStyle(
       source: 'openmaptiles',
       'source-layer': 'transportation',
       minzoom: 12,
-      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
       paint: {
         'line-color': p.highwayLineMark,
         'line-opacity': 0.88,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 2],
+        'line-width': highwayDashW,
         'line-dasharray': [2.2, 2.2],
       },
     },
-    // --- BRIDGES (Class-accurate widths, crisp road surface matching standard roads) ---
+    // --- BRIDGES (1:1 exact width, color, and lane dashes matching connecting surface roads!) ---
     {
-      id: 'road-bridge-casing',
+      id: 'road-bridge-path-casing',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
+      minzoom: 13.8,
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
-        'line-color': p.roadCasing,
-        'line-width': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          10,
-          [
-            'match',
-            ['get', 'class'],
-            ['motorway', 'trunk'],
-            4.0,
-            ['primary', 'secondary', 'tertiary'],
-            2.2,
-            1.0,
-          ],
-          14,
-          [
-            'match',
-            ['get', 'class'],
-            ['motorway', 'trunk'],
-            12,
-            ['primary', 'secondary', 'tertiary'],
-            8,
-            ['minor', 'service', 'track'],
-            4.5,
-            2.2,
-          ],
-          17,
-          [
-            'match',
-            ['get', 'class'],
-            ['motorway', 'trunk'],
-            28,
-            ['primary', 'secondary', 'tertiary'],
-            21,
-            ['minor', 'service', 'track'],
-            11,
-            5.5,
-          ],
-        ],
+        'line-color': theme.isDark ? '#3d301c' : '#7a5d2e',
+        'line-opacity': 0.65,
+        'line-width': pathCasingW,
       },
     },
     {
-      id: 'road-bridge-deck',
+      id: 'road-bridge-path-deck',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
+      minzoom: 13.8,
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track', 'footway', 'cycleway']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': roadPathColor,
+        'line-width': pathFillW,
+      },
+    },
+    {
+      id: 'road-bridge-minor-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 12.5,
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': minorCasingW,
+      },
+    },
+    {
+      id: 'road-bridge-minor-deck',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 12.5,
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': roadMinorColor,
+        'line-width': minorFillW,
+      },
+    },
+    {
+      id: 'road-bridge-primary-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': primaryCasingW,
+      },
+    },
+    {
+      id: 'road-bridge-primary-deck',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
         'line-color': roadPrimaryColor,
-        'line-width': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          10,
-          [
-            'match',
-            ['get', 'class'],
-            ['motorway', 'trunk'],
-            2.8,
-            ['primary', 'secondary', 'tertiary'],
-            1.4,
-            0.6,
-          ],
-          14,
-          [
-            'match',
-            ['get', 'class'],
-            ['motorway', 'trunk'],
-            9.2,
-            ['primary', 'secondary', 'tertiary'],
-            5.8,
-            ['minor', 'service', 'track'],
-            3.0,
-            1.4,
-          ],
-          17,
-          [
-            'match',
-            ['get', 'class'],
-            ['motorway', 'trunk'],
-            22.5,
-            ['primary', 'secondary', 'tertiary'],
-            16.5,
-            ['minor', 'service', 'track'],
-            8.0,
-            3.6,
-          ],
-        ],
+        'line-width': primaryFillW,
+      },
+    },
+    {
+      id: 'road-bridge-primary-dash',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 14.5,
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['primary', 'secondary']]]],
+      paint: {
+        'line-color': p.primaryLineMark,
+        'line-opacity': 0.72,
+        'line-width': primaryDashW,
+        'line-dasharray': [2.5, 3],
+      },
+    },
+    {
+      id: 'road-bridge-highway-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': highwayCasingW,
+      },
+    },
+    {
+      id: 'road-bridge-highway-deck',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': roadHighwayColor,
+        'line-width': highwayFillW,
+      },
+    },
+    {
+      id: 'road-bridge-highway-dash',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 12,
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      paint: {
+        'line-color': p.highwayLineMark,
+        'line-opacity': 0.88,
+        'line-width': highwayDashW,
+        'line-dasharray': [2.2, 2.2],
       },
     },
     // --- RAILWAYS (Minecart Rails!) ---
