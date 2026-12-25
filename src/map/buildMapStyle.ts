@@ -23,25 +23,43 @@ export const SPRITE_PLAYER = 'craft_sprite_player';
  * current MapLibre style. Must be called on every `style.load` because
  * `map.setStyle(...)` clears previously registered images.
  */
-function patternPixelRatio(key: keyof TextureMap): number {
-  if (
-    key === 'bldgBase' ||
-    key.startsWith('wall') ||
-    key.startsWith('roof')
-  ) {
-    return 4;
+const registeredSizes = new WeakMap<MapLibreMap, Map<string, number>>();
+
+function setPatternImage(
+  map: MapLibreMap,
+  id: string,
+  imgData: ImageData,
+  pixelRatio: number,
+): void {
+  let sizes = registeredSizes.get(map);
+  if (!sizes) {
+    sizes = new Map<string, number>();
+    registeredSizes.set(map, sizes);
   }
-  if (
-    key === 'roadHighway' ||
-    key === 'roadPrimary' ||
-    key === 'roadMinor' ||
-    key === 'roadPath' ||
-    key === 'rail' ||
-    key === 'bridgeDeck'
-  ) {
-    return 2.5;
+  const prevSize = sizes.get(id);
+  const nextSize = imgData.width * 10000 + imgData.height;
+
+  if (map.hasImage(id)) {
+    if (prevSize === nextSize) {
+      map.updateImage(id, imgData);
+      return;
+    }
+    map.removeImage(id);
   }
-  return 3;
+  map.addImage(id, imgData, { pixelRatio });
+  sizes.set(id, nextSize);
+}
+
+/**
+ * Registers all procedural pixel textures and navigation sprites into the
+ * current MapLibre style. Must be called on every `style.load` because
+ * `map.setStyle(...)` clears previously registered images.
+ */
+function patternPixelRatio(_key: keyof TextureMap): number {
+  // All 16×16 blocks are upscaled 4× to 64×64, and all 32×32 walls are upscaled
+  // 4× to 128×128. Using exact integer pixelRatio 4 eliminates fractional
+  // resampling moiré and aligns EVERY texture to 16×16 CSS px per block.
+  return 4;
 }
 
 export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): void {
@@ -49,18 +67,13 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   for (const key of keys) {
     const id = texId(key);
     const imgData = theme.textures[key];
-    if (map.hasImage(id)) {
-      map.updateImage(id, imgData);
-    } else {
-      map.addImage(id, imgData, { pixelRatio: patternPixelRatio(key) });
-    }
+    setPatternImage(map, id, imgData, patternPixelRatio(key));
   }
 
-  // Register authentic 2D Minecraft Map item textures
+  // Register authentic 2D Minecraft Map item textures at exact integer pixelRatio 4
   const map2dTextures = create2DMapTextures();
   for (const [id, imgData] of Object.entries(map2dTextures)) {
-    if (map.hasImage(id)) map.updateImage(id, imgData);
-    else map.addImage(id, imgData, { pixelRatio: 3 });
+    setPatternImage(map, id, imgData, 4);
   }
 
   // Register Minecraft pixel-art POI sprites (steak, cafe, monument, rail, etc.)
@@ -113,111 +126,262 @@ export function buildMapStyle(
 
   const use2DMapItem = !is3D && theme.id === 'minecraft-overworld';
 
+  const terrainPatternOpacity: any = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    12.5,
+    0,
+    14.8,
+    1,
+  ];
+  const waterPatternOpacity: any = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    11.5,
+    0,
+    14.5,
+    1,
+  ];
+
+  const grassBase = use2DMapItem
+    ? '#7fb238'
+    : theme.id === 'minecraft-night'
+      ? '#1d361d'
+      : theme.id === 'minecraft-nether'
+        ? '#451c1c'
+        : '#6ca83b';
+  const forestBase = use2DMapItem
+    ? '#007c00'
+    : theme.id === 'minecraft-night'
+      ? '#132614'
+      : theme.id === 'minecraft-nether'
+        ? '#381313'
+        : '#2f6c23';
+  const parkBase = use2DMapItem
+    ? '#69b334'
+    : theme.id === 'minecraft-night'
+      ? '#1a3b1f'
+      : theme.id === 'minecraft-nether'
+        ? '#2a4f4a'
+        : '#59a93c';
+  const sandBase = use2DMapItem
+    ? '#e8d994'
+    : theme.id === 'minecraft-night'
+      ? '#4a4536'
+      : theme.id === 'minecraft-nether'
+        ? '#6b4228'
+        : '#dfd29f';
+  const urbanBase = use2DMapItem
+    ? '#a7a7a7'
+    : theme.id === 'minecraft-night'
+      ? '#262b33'
+      : theme.id === 'minecraft-nether'
+        ? '#362328'
+        : '#9ea3a8';
+  const waterBase = use2DMapItem
+    ? '#4040ff'
+    : theme.id === 'minecraft-night'
+      ? '#142959'
+      : theme.id === 'minecraft-nether'
+        ? '#d9531e'
+        : '#2f6de0';
+
   const layers: StyleSpecification['layers'] = [
-    // --- BASE TERRAIN ---
+    // --- BASE TERRAIN (Solid clean biome colors underneath + zoom-faded pixel patterns) ---
     {
       id: 'bg-fallback',
       type: 'background',
       paint: {
-        'background-color': use2DMapItem ? '#5e9630' : p.bgFallback,
-        'background-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grass'),
+        'background-color': grassBase,
       },
+    },
+    {
+      id: 'bg-pattern',
+      type: 'background',
+      minzoom: 12.5,
+      paint: {
+        'background-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grass'),
+        'background-opacity': terrainPatternOpacity,
+      },
+    },
+    {
+      id: 'landcover-farmland-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'farmland'],
+      paint: { 'fill-color': use2DMapItem ? '#7fb238' : '#73603e' },
     },
     {
       id: 'landcover-farmland',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landcover',
+      minzoom: 12.5,
       filter: ['==', ['get', 'class'], 'farmland'],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('farmland'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landcover-sand-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'sand'],
+      paint: { 'fill-color': sandBase },
     },
     {
       id: 'landcover-sand',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landcover',
+      minzoom: 12.5,
       filter: ['==', ['get', 'class'], 'sand'],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_sand' : texId('sand'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landuse-residential-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
+      paint: { 'fill-color': use2DMapItem ? '#7fb238' : theme.isDark ? '#203021' : '#749e52' },
     },
     {
       id: 'landuse-residential',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landuse',
+      minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('residential'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landuse-commercial-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail', 'school', 'university', 'college', 'hospital']]],
+      paint: { 'fill-color': urbanBase },
     },
     {
       id: 'landuse-commercial',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landuse',
+      minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail', 'school', 'university', 'college', 'hospital']]],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_urban' : texId('commercial'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landuse-industrial-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['industrial', 'railway', 'quarry']]],
+      paint: { 'fill-color': theme.isDark ? '#22242b' : '#858a91' },
     },
     {
       id: 'landuse-industrial',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landuse',
+      minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['industrial', 'railway', 'quarry']]],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_urban' : texId('industrial'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landcover-grass-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['in', ['get', 'class'], ['literal', ['grass', 'wetland']]],
+      paint: { 'fill-color': grassBase },
     },
     {
       id: 'landcover-grass',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landcover',
+      minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['grass', 'wetland']]],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grassWild'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landcover-wood-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'wood'],
+      paint: { 'fill-color': forestBase },
     },
     {
       id: 'landcover-wood',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landcover',
+      minzoom: 12.5,
       filter: ['==', ['get', 'class'], 'wood'],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_forest' : texId('forest'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'park-fill-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'park',
+      paint: { 'fill-color': parkBase },
     },
     {
       id: 'park-fill',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'park',
+      minzoom: 12.5,
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_park' : texId('park'),
-        'fill-opacity': 1,
+        'fill-opacity': terrainPatternOpacity,
       },
+    },
+    {
+      id: 'landuse-pitch-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['pitch', 'stadium', 'playground', 'cemetery', 'grass']]],
+      paint: { 'fill-color': parkBase },
     },
     {
       id: 'landuse-pitch',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'landuse',
+      minzoom: 12.5,
       filter: ['in', ['get', 'class'], ['literal', ['pitch', 'stadium', 'playground', 'cemetery', 'grass']]],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_park' : texId('park'),
+        'fill-opacity': terrainPatternOpacity,
       },
     },
     // --- WATER ---
@@ -228,8 +392,18 @@ export function buildMapStyle(
       'source-layer': 'waterway',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': use2DMapItem ? '#3f52ff' : p.waterLine,
+        'line-color': use2DMapItem ? '#4040ff' : p.waterLine,
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4, 17, 10],
+      },
+    },
+    {
+      id: 'water-fill-base',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'water',
+      filter: ['!=', ['get', 'intermittent'], 1],
+      paint: {
+        'fill-color': waterBase,
       },
     },
     {
@@ -237,9 +411,11 @@ export function buildMapStyle(
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'water',
+      minzoom: 11.5,
       filter: ['!=', ['get', 'intermittent'], 1],
       paint: {
         'fill-pattern': use2DMapItem ? 'craft_map2d_water' : texId('water'),
+        'fill-opacity': waterPatternOpacity,
       },
     },
     // --- BOUNDARIES ---

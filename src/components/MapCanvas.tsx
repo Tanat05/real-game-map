@@ -240,18 +240,96 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     ['get', 'height'],
   ];
 
+  const solidColorFromTex: any = [
+    'match',
+    ['get', 'tex'],
+    'craft_bldgBase', '#80848a',
+    'craft_wallWood', '#b38a5e',
+    'craft_wallBrick', '#9f523d',
+    'craft_wallHall', '#b5b8bd',
+    'craft_wallApartment', '#c8ccd1',
+    'craft_wallTower', '#6f97b8',
+    'craft_wallCrown', '#969da6',
+    'craft_wallShop', '#c48d5a',
+    'craft_wallHospital', '#e4eaef',
+    'craft_wallSchool', '#b5633e',
+    'craft_wallIndustrial', '#656c75',
+    'craft_wallGoldTower', '#d4a635',
+    'craft_roofWood', '#7a5837',
+    'craft_roofTerracotta', '#9c523c',
+    'craft_roofGiwa', '#495261',
+    'craft_roofStone', '#8f9499',
+    'craft_roofConcrete', '#b0b5ba',
+    'craft_roofQuartz', '#d8dce0',
+    'craft_roofBeacon', '#68cbd4',
+    'craft_roofHospital', '#e6ebf0',
+    'craft_roofMetal', '#78808a',
+    'craft_roofCopper', '#469e90',
+    '#b5b8bd',
+  ];
+
+  // Solid-color 3D extrusion LOD (z14.2–15.4) so rising boxes never show giant warped windows
+  if (!map.getLayer('craft-modular-walls-lod')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-walls-lod',
+        type: 'fill-extrusion',
+        source: SRC_MODULAR_WALLS,
+        minzoom: MODULAR_MIN_ZOOM,
+        maxzoom: 15.5,
+        paint: {
+          'fill-extrusion-color': solidColorFromTex,
+          'fill-extrusion-base': lodBaseExpr,
+          'fill-extrusion-height': lodHeightExpr,
+          'fill-extrusion-opacity': 1,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+  if (!map.getLayer('craft-modular-roofs-lod')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-roofs-lod',
+        type: 'fill-extrusion',
+        source: SRC_MODULAR_ROOFS,
+        minzoom: MODULAR_MIN_ZOOM,
+        maxzoom: 15.5,
+        paint: {
+          'fill-extrusion-color': solidColorFromTex,
+          'fill-extrusion-base': lodBaseExpr,
+          'fill-extrusion-height': lodHeightExpr,
+          'fill-extrusion-opacity': 1,
+          'fill-extrusion-vertical-gradient': false,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+
+  const extrusionTexOpacity: any = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    14.6,
+    0,
+    15.3,
+    1,
+  ];
+
   if (!map.getLayer('craft-modular-walls')) {
     map.addLayer(
       {
         id: 'craft-modular-walls',
         type: 'fill-extrusion',
         source: SRC_MODULAR_WALLS,
-        minzoom: MODULAR_MIN_ZOOM,
+        minzoom: 14.6,
         paint: {
           'fill-extrusion-pattern': ['get', 'tex'],
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
-          'fill-extrusion-opacity': 1,
+          'fill-extrusion-opacity': extrusionTexOpacity,
           'fill-extrusion-vertical-gradient': true,
         },
       },
@@ -264,12 +342,12 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-roofs',
         type: 'fill-extrusion',
         source: SRC_MODULAR_ROOFS,
-        minzoom: MODULAR_MIN_ZOOM,
+        minzoom: 14.6,
         paint: {
           'fill-extrusion-pattern': ['get', 'tex'],
           'fill-extrusion-base': lodBaseExpr,
           'fill-extrusion-height': lodHeightExpr,
-          'fill-extrusion-opacity': 1,
+          'fill-extrusion-opacity': extrusionTexOpacity,
           'fill-extrusion-vertical-gradient': false,
         },
       },
@@ -572,6 +650,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       setVis('place-neighbourhood-label', ds.showPlaceNames);
       setVis('place-city-label', ds.showPlaceNames);
       setVis('water-name-label', ds.showPlaceNames);
+      setVis('craft-modular-walls-lod', ds.showBuildings);
+      setVis('craft-modular-roofs-lod', ds.showBuildings);
       setVis('craft-modular-walls', ds.showBuildings);
       setVis('craft-modular-roofs', ds.showBuildings);
       setVis('craft-modular-walls-ghost', ds.showBuildings);

@@ -653,6 +653,48 @@ export function SettingsPage({
               )}
             </div>
           </section>
+
+          {/* App Version Section */}
+          <section>
+            <h3 className="settings-section-title">
+              {locale === 'ko'
+                ? '앱 정보'
+                : locale === 'ja'
+                  ? 'アプリ情報'
+                  : locale === 'zh'
+                    ? '应用信息'
+                    : 'App Info'}
+            </h3>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">
+                  {locale === 'ko'
+                    ? '현재 버전'
+                    : locale === 'ja'
+                      ? '現在のバージョン'
+                      : locale === 'zh'
+                        ? '当前版本'
+                        : 'Current Version'}
+                </div>
+                <div className="settings-row-desc">CraftNavi (real-game-map)</div>
+              </div>
+              <span
+                id="settings-app-version"
+                style={{
+                  fontFamily: 'var(--font-pixel)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: '5px 10px',
+                  borderRadius: 999,
+                  background: 'rgba(3, 199, 90, 0.12)',
+                  color: 'var(--nm-green-dark)',
+                  border: '1px solid rgba(3, 199, 90, 0.28)',
+                }}
+              >
+                v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.6.2'}
+              </span>
+            </div>
+          </section>
         </div>
       </div>
     </div>

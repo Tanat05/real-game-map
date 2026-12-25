@@ -1012,7 +1012,7 @@ input {
 /* --- Live Environment (Sun/Moon & Weather) Pill --- */
 .env-pill {
   position: absolute;
-  bottom: 44px;
+  bottom: 48px;
   left: 16px;
   z-index: 15;
   display: inline-flex;
