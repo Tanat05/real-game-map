@@ -201,7 +201,7 @@ function buildOrientedBox(
   ]);
 }
 
-const VOXEL_GRID_M = 3.5;
+const VOXEL_GRID_M = 3.0;
 
 function isAxisAlignedRing(ring: [number, number][]): boolean {
   if (ring.length !== 5) return false;

@@ -19,6 +19,7 @@ import {
 import { reverseGeocode } from '../services/geocoding';
 import { haversineMeters } from '../services/routing';
 import { buildModularBuildingGeoJSON } from '../map/modularBuildings';
+import { buildVoxelRoadGeoJSON } from '../map/voxelWorld';
 import type { BuildingGroup } from '../map/koreanLandmarkBuildings';
 import {
   splitBuildingsByRouteOcclusion,
@@ -53,6 +54,8 @@ interface MapCanvasProps {
   onUserDragMap: () => void;
 }
 
+const SRC_VOXEL_ROADS = 'craft-voxel-roads-src';
+const SRC_VOXEL_LANES = 'craft-voxel-lanes-src';
 const SRC_MODULAR_WALLS = 'craft-modular-walls-src';
 const SRC_MODULAR_ROOFS = 'craft-modular-roofs-src';
 const SRC_MODULAR_WALLS_GHOST = 'craft-modular-walls-ghost-src';
@@ -145,6 +148,12 @@ function buildPlayerFC(liveNav: LiveNavState) {
 function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
   const p = theme.palette;
 
+  if (!map.getSource(SRC_VOXEL_ROADS)) {
+    map.addSource(SRC_VOXEL_ROADS, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_VOXEL_LANES)) {
+    map.addSource(SRC_VOXEL_LANES, { type: 'geojson', data: emptyFC() });
+  }
   if (!map.getSource(SRC_MODULAR_WALLS)) {
     map.addSource(SRC_MODULAR_WALLS, { type: 'geojson', data: emptyFC() });
   }
@@ -173,7 +182,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     map.addSource(SRC_PLAYER, { type: 'geojson', data: emptyFC() });
   }
 
-  // Place modular buildings below route & labels
+  // Place voxel roads & modular buildings below route & labels
   const beforeBuildingsLabel = map.getLayer('water-name-label')
     ? 'water-name-label'
     : map.getLayer('place-neighbourhood-label')
@@ -181,6 +190,37 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
       : undefined;
 
   const MODULAR_MIN_ZOOM = 14.2;
+
+  if (!map.getLayer('craft-voxel-roads-fill')) {
+    map.addLayer(
+      {
+        id: 'craft-voxel-roads-fill',
+        type: 'fill',
+        source: SRC_VOXEL_ROADS,
+        minzoom: 14.4,
+        paint: {
+          'fill-pattern': ['get', 'tex'],
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0, 14.9, 1],
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+  if (!map.getLayer('craft-voxel-lanes-fill')) {
+    map.addLayer(
+      {
+        id: 'craft-voxel-lanes-fill',
+        type: 'fill',
+        source: SRC_VOXEL_LANES,
+        minzoom: 14.6,
+        paint: {
+          'fill-color': ['get', 'color'],
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.6, 0, 15.1, 0.92],
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
 
   if (!map.getLayer('craft-modular-2d-shadow')) {
     map.addLayer(
@@ -756,10 +796,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
 
-      // Cheap single-point update for buttery 60fps player marker movement
-      const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
-      if (playerSrc) {
-        playerSrc.setData(buildPlayerFC(s.liveNav));
+      // When camera follow is active, the rAF loop updates BOTH player marker & camera
+      // synchronously in the same frame so they never drift apart or jitter.
+      const isFollowing =
+        s.liveNav.followCamera &&
+        (s.liveNav.status === 'simulating' || s.liveNav.status === 'gps');
+      if (!isFollowing) {
+        const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
+        if (playerSrc) {
+          playerSrc.setData(buildPlayerFC(s.liveNav));
+        }
       }
 
       // Throttle passed-route polyline & occlusion split to avoid GPU stalls every frame
@@ -920,6 +966,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           buildingStyle,
           lookahead,
         );
+        const voxelRoadsSrc = map.getSource(SRC_VOXEL_ROADS) as maplibregl.GeoJSONSource | undefined;
+        const voxelLanesSrc = map.getSource(SRC_VOXEL_LANES) as maplibregl.GeoJSONSource | undefined;
+        if (voxelRoadsSrc && voxelLanesSrc) {
+          const { roadBlocksFC, laneBlocksFC } = buildVoxelRoadGeoJSON(map);
+          voxelRoadsSrc.setData(roadBlocksFC);
+          voxelLanesSrc.setData(laneBlocksFC);
+        }
         const curCenter = map.getCenter();
         lastBuildRef.centerLng = curCenter.lng;
         lastBuildRef.centerLat = curCenter.lat;
@@ -1281,9 +1334,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           sc.initialized = true;
         }
 
-        // Frame-rate independent exponential smoothing
-        const posAlpha = 1 - Math.exp(-9.5 * dt);
-        const rotAlpha = 1 - Math.exp(-5.0 * dt);
+        // Simulation positions are already 60fps-interpolated (zero lag); GPS uses crisp smoothing
+        const posAlpha = s.liveNav.status === 'simulating' ? 1 : 1 - Math.exp(-14 * dt);
+        const rotAlpha = 1 - Math.exp(-6.5 * dt);
         sc.lng += (targetLng - sc.lng) * posAlpha;
         sc.lat += (targetLat - sc.lat) * posAlpha;
 
@@ -1299,8 +1352,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const targetZoom = Math.max(curZoom, 16.3);
         const nextZoom = curZoom + (targetZoom - curZoom) * (1 - Math.exp(-4.0 * dt));
 
-        // Lock camera center directly onto the player arrow so position and rotation pivot
-        // always stay 100% aligned with the road centerline (zero drift on turns).
+        // Update player arrow and camera in the EXACT SAME frame with IDENTICAL coordinates
+        // so the screen and player icon stay 100% locked together with zero jitter.
+        if (styleReadyRef.current) {
+          const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
+          if (playerSrc) {
+            playerSrc.setData({
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  properties: { bearing: sc.bearing },
+                  geometry: { type: 'Point', coordinates: [sc.lng, sc.lat] },
+                },
+              ],
+            });
+          }
+        }
+
         map.jumpTo({
           center: [sc.lng, sc.lat],
           bearing: sc.bearing,
