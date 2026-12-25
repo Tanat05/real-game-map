@@ -212,6 +212,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-extrusion-base': ['get', 'base'],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-opacity': 1,
+          'fill-extrusion-opacity-transition': { duration: 350, delay: 0 },
           'fill-extrusion-vertical-gradient': true,
         },
       },
@@ -230,6 +231,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
           'fill-extrusion-base': ['get', 'base'],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-opacity': 1,
+          'fill-extrusion-opacity-transition': { duration: 350, delay: 0 },
           'fill-extrusion-vertical-gradient': false,
         },
       },
@@ -401,6 +403,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
       ensureOverlayLayers(map, s.theme);
+
+      // Smoothly fade 3D buildings when zoomed in so routes are never hidden behind them
+      const hasRoute = Boolean(s.route && s.route.geometry.length >= 2);
+      const buildingOpacityExpr: any = hasRoute
+        ? ['interpolate', ['linear'], ['zoom'], 14.5, 0.96, 16.0, 0.52, 17.2, 0.14]
+        : ['interpolate', ['linear'], ['zoom'], 16.8, 1.0, 18.2, 0.45];
+
+      if (map.getLayer('craft-modular-walls')) {
+        map.setPaintProperty('craft-modular-walls', 'fill-extrusion-opacity', buildingOpacityExpr);
+      }
+      if (map.getLayer('craft-modular-roofs')) {
+        map.setPaintProperty('craft-modular-roofs', 'fill-extrusion-opacity', buildingOpacityExpr);
+      }
 
       const routeSrc = map.getSource(SRC_ROUTE) as maplibregl.GeoJSONSource | undefined;
       if (routeSrc) {
