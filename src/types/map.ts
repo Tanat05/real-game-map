@@ -176,12 +176,15 @@ export interface LiveNavState {
 
 export type BuildingStyleMode = 'blocks' | 'village' | 'village-models';
 
+export type MapDataSource = 'openfreemap' | 'osm-raster' | 'esri-satellite';
+
 export interface MapDisplaySettings {
   showStoreNames: boolean;
   showRoadNames: boolean;
   showPlaceNames: boolean;
   showBuildings: boolean;
   buildingStyle: BuildingStyleMode;
+  mapSource: MapDataSource;
 }
 
 export const DEFAULT_DISPLAY_SETTINGS: MapDisplaySettings = {
@@ -190,4 +193,5 @@ export const DEFAULT_DISPLAY_SETTINGS: MapDisplaySettings = {
   showPlaceNames: true,
   showBuildings: true,
   buildingStyle: 'blocks',
+  mapSource: 'openfreemap',
 };

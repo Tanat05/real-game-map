@@ -588,6 +588,61 @@ export function SettingsPage({
               </div>
             </div>
 
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">
+                  {locale === 'ko'
+                    ? '지도 데이터 소스'
+                    : locale === 'ja'
+                      ? '地図データソース'
+                      : locale === 'zh'
+                        ? '地图数据源'
+                        : 'Map Data Source'}
+                </div>
+                <div className="settings-row-desc">
+                  {locale === 'ko'
+                    ? '빈 땅이 보일 때 OSM 표준 지도 또는 위성 사진으로 전환해 확인하세요'
+                    : locale === 'ja'
+                      ? '空白地がある場合はOSM標準地図や衛星画像に切り替えられます'
+                      : locale === 'zh'
+                        ? '若出现空白区域，可切换至 OSM 标准地图或卫星影像'
+                        : 'Switch to OSM Standard or Satellite imagery if vector land data is missing'}
+                </div>
+              </div>
+              <div className="seg-group" role="group" aria-label="Map Data Source">
+                <button
+                  id="btn-mapsrc-openfreemap"
+                  type="button"
+                  className={`seg-btn ${(displaySettings.mapSource ?? 'openfreemap') === 'openfreemap' ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeDisplaySettings({ ...displaySettings, mapSource: 'openfreemap' })
+                  }
+                >
+                  {locale === 'ko' ? '마크 벡터' : locale === 'ja' ? 'マイクラ' : locale === 'zh' ? '体素矢量' : 'Voxel'}
+                </button>
+                <button
+                  id="btn-mapsrc-osm-raster"
+                  type="button"
+                  className={`seg-btn ${displaySettings.mapSource === 'osm-raster' ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeDisplaySettings({ ...displaySettings, mapSource: 'osm-raster' })
+                  }
+                >
+                  OSM
+                </button>
+                <button
+                  id="btn-mapsrc-esri-satellite"
+                  type="button"
+                  className={`seg-btn ${displaySettings.mapSource === 'esri-satellite' ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeDisplaySettings({ ...displaySettings, mapSource: 'esri-satellite' })
+                  }
+                >
+                  {locale === 'ko' ? '위성' : locale === 'ja' ? '衛星' : locale === 'zh' ? '卫星' : 'Satellite'}
+                </button>
+              </div>
+            </div>
+
             {(
               [
                 ['showStoreNames', s.storeNamesLabel, s.storeNamesDesc],

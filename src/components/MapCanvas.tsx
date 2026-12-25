@@ -1178,7 +1178,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     useEffect(() => {
       const map = mapRef.current;
       if (!map) return;
-      const nextKey = `${theme.id}:${is3D ? '3d' : '2d'}:${locale}`;
+      const src = displaySettings.mapSource ?? 'openfreemap';
+      const nextKey = `${theme.id}:${is3D ? '3d' : '2d'}:${locale}:${src}`;
       if (appliedStyleKeyRef.current === nextKey) {
         if (styleReadyRef.current) {
           registerThemeTextures(map, theme);
@@ -1189,9 +1190,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       appliedStyleKeyRef.current = nextKey;
       styleReadyRef.current = false;
-      map.setStyle(buildMapStyle(theme, is3D, locale), { diff: false });
+      map.setStyle(buildMapStyle(theme, is3D, locale, src), { diff: false });
       map.easeTo({ pitch: is3D ? 56 : 0, duration: 480 });
-    }, [theme, is3D, locale]);
+    }, [theme, is3D, locale, displaySettings.mapSource]);
 
     // Animate pulsing beacons and non-water multi-frame resource pack strips (water stays static)
     useEffect(() => {

@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
-import type { GameThemePack, TextureMap } from '../types/map';
+import type { GameThemePack, MapDataSource, TextureMap } from '../types/map';
 import type { Locale } from '../i18n/translations';
 import {
   create2DMapTextures,
@@ -154,8 +154,42 @@ export function buildMapStyle(
   theme: GameThemePack,
   is3D: boolean,
   locale: Locale = 'ko',
+  mapSource: MapDataSource = 'openfreemap',
 ): StyleSpecification {
   const p = theme.palette;
+
+  if (mapSource === 'osm-raster' || mapSource === 'esri-satellite') {
+    const isSat = mapSource === 'esri-satellite';
+    return {
+      version: 8,
+      name: isSat ? 'CraftNavi - Satellite' : 'CraftNavi - OSM Standard',
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+      sources: {
+        'alt-raster': {
+          type: 'raster',
+          tiles: isSat
+            ? ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}']
+            : ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          attribution: isSat ? 'Tiles © Esri' : '© OpenStreetMap contributors',
+        },
+      },
+      layers: [
+        {
+          id: 'alt-raster-base',
+          type: 'raster',
+          source: 'alt-raster',
+          minzoom: 0,
+          maxzoom: 22,
+          paint:
+            theme.id === 'minecraft-night'
+              ? { 'raster-brightness-max': 0.52, 'raster-saturation': -0.2 }
+              : {},
+        },
+      ],
+    };
+  }
+
   const KO_NAME_EXPR = nameExpr(locale);
 
   // Use authentic Minecraft Filled Map item ground textures across both 3D and 2D Overworld
