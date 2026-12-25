@@ -245,38 +245,58 @@ export function buildSpriteFromAscii(
 
 /**
  * Generate the iconic Minecraft in-game map white directional player pointer
- * (`map_icons.png` style): crisp white arrowhead with subtle gray bevel shading
- * and a bold black pixel outline, upscaled 3× to 48×48.
+ * (`map_icons.png` style): compact blocky white-and-gray shield/teardrop with
+ * thick black pixel outline and pointed nose at top (0° = North), upscaled 4× to 40×40.
  */
 export function createPlayerArrowSprite(): ImageData {
   const rows = [
-    '.......OO.......',
-    '......OWWO......',
-    '......OWGO......',
-    '.....OWWWGO.....',
-    '.....OWWWGO.....',
-    '....OWWWWWGO....',
-    '....OWWWWWGO....',
-    '...OWWWWWWWGO...',
-    '...OWWWWWWWGO...',
-    '..OWWWWWWWWWGO..',
-    '..OWWWGGGGGGGO..',
-    '.OWWWGGBBGGBGGO.',
-    '.OWWGOO..OOGGGO.',
-    '.OGGO......OGGO.',
-    '..OO........OO..',
-    '................',
+    '....OO....',
+    '...OGGO...',
+    '..OGWWGO..',
+    '.OGWWWWGO.',
+    '.OGWWWWGO.',
+    '.OGWWWWGO.',
+    '.OGWWWWGO.',
+    '..OGWWGO..',
+    '...OOOO...',
+    '..........',
   ];
   return buildSpriteFromAscii(
     rows,
     {
-      O: '#141414',
+      O: '#080808',
       W: '#ffffff',
-      G: '#d4d4d4',
-      B: '#b0b0b0',
+      G: '#cfcfcf',
     },
-    3,
+    4,
   );
+}
+
+/**
+ * Generates authentic Minecraft in-game Map item 2D pixel-dithered textures
+ * (matching the classic chunky 16×16 map colors: vibrant dithered greens,
+ * dark forest clusters, bright Minecraft map blue water, warm sand, and flat stone roads).
+ */
+export function create2DMapTextures(): Record<string, ImageData> {
+  const mk = (palette: string[], seed: number, speckle?: string[], speckleCount = 0) => {
+    const g = new PixelGrid(16);
+    g.scatter(palette, seed, 1);
+    if (speckle && speckleCount > 0) {
+      g.speckle(speckle, speckleCount, seed + 17);
+    }
+    return g.toImageData(64);
+  };
+
+  return {
+    craft_map2d_grass: mk(['#5e9630', '#6aa638', '#528529', '#75b540'], 901, ['#467521', '#82c44b'], 22),
+    craft_map2d_forest: mk(['#0d6b0d', '#147a14', '#095909', '#1c8a1c'], 902, ['#064506', '#299e29'], 28),
+    craft_map2d_park: mk(['#4a9928', '#5bb033', '#3e8520', '#69bd3e'], 903, ['#7fd14b'], 18),
+    craft_map2d_water: mk(['#3649f0', '#3f52ff', '#2e40e0', '#485bff'], 904, ['#5c6eff'], 10),
+    craft_map2d_sand: mk(['#d4cc9c', '#c9c08f', '#ded6a6', '#bfb684'], 905),
+    craft_map2d_urban: mk(['#8a8a8a', '#7f7f7f', '#949494', '#757575'], 906),
+    craft_map2d_road: mk(['#a8a8a8', '#9e9e9e', '#b3b3b3'], 907),
+    craft_map2d_highway: mk(['#6e6e6e', '#636363', '#787878'], 908),
+  };
 }
 
 /** Generate pixel-art beacon pin sprites for origin (emerald) / destination (redstone) */

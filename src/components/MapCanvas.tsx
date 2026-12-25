@@ -177,8 +177,8 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         minzoom: 13.8,
         paint: {
           'fill-color': '#141210',
-          'fill-opacity': 0.34,
-          'fill-translate': [4, 4],
+          'fill-opacity': 0.16,
+          'fill-translate': [2, 2],
         },
       },
       beforeBuildingsLabel,

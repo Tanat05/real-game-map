@@ -2,6 +2,7 @@ import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
 import type { GameThemePack, TextureMap } from '../types/map';
 import type { Locale } from '../i18n/translations';
 import {
+  create2DMapTextures,
   createBeaconPinSprite,
   createPlayerArrowSprite,
   createPoiSprites,
@@ -32,6 +33,13 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
     } else {
       map.addImage(id, imgData, { pixelRatio: 2 });
     }
+  }
+
+  // Register authentic 2D Minecraft Map item textures
+  const map2dTextures = create2DMapTextures();
+  for (const [id, imgData] of Object.entries(map2dTextures)) {
+    if (map.hasImage(id)) map.updateImage(id, imgData);
+    else map.addImage(id, imgData, { pixelRatio: 2 });
   }
 
   // Register Minecraft pixel-art POI sprites (steak, cafe, monument, rail, etc.)
@@ -82,14 +90,16 @@ export function buildMapStyle(
   const p = theme.palette;
   const KO_NAME_EXPR = nameExpr(locale);
 
+  const use2DMapItem = !is3D && theme.id === 'minecraft-overworld';
+
   const layers: StyleSpecification['layers'] = [
     // --- BASE TERRAIN ---
     {
       id: 'bg-fallback',
       type: 'background',
       paint: {
-        'background-color': p.bgFallback,
-        'background-pattern': texId('grass'),
+        'background-color': use2DMapItem ? '#5e9630' : p.bgFallback,
+        'background-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grass'),
       },
     },
     {
@@ -99,7 +109,7 @@ export function buildMapStyle(
       'source-layer': 'landcover',
       filter: ['==', ['get', 'class'], 'farmland'],
       paint: {
-        'fill-pattern': texId('farmland'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('farmland'),
         'fill-opacity': 1,
       },
     },
@@ -110,7 +120,7 @@ export function buildMapStyle(
       'source-layer': 'landcover',
       filter: ['==', ['get', 'class'], 'sand'],
       paint: {
-        'fill-pattern': texId('sand'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_sand' : texId('sand'),
         'fill-opacity': 1,
       },
     },
@@ -121,7 +131,7 @@ export function buildMapStyle(
       'source-layer': 'landuse',
       filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
       paint: {
-        'fill-pattern': texId('residential'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('residential'),
         'fill-opacity': 1,
       },
     },
@@ -132,7 +142,7 @@ export function buildMapStyle(
       'source-layer': 'landuse',
       filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail', 'school', 'university', 'college', 'hospital']]],
       paint: {
-        'fill-pattern': texId('commercial'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_urban' : texId('commercial'),
         'fill-opacity': 1,
       },
     },
@@ -143,7 +153,7 @@ export function buildMapStyle(
       'source-layer': 'landuse',
       filter: ['in', ['get', 'class'], ['literal', ['industrial', 'railway', 'quarry']]],
       paint: {
-        'fill-pattern': texId('industrial'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_urban' : texId('industrial'),
         'fill-opacity': 1,
       },
     },
@@ -154,7 +164,7 @@ export function buildMapStyle(
       'source-layer': 'landcover',
       filter: ['in', ['get', 'class'], ['literal', ['grass', 'wetland']]],
       paint: {
-        'fill-pattern': texId('grassWild'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_grass' : texId('grassWild'),
         'fill-opacity': 1,
       },
     },
@@ -165,7 +175,7 @@ export function buildMapStyle(
       'source-layer': 'landcover',
       filter: ['==', ['get', 'class'], 'wood'],
       paint: {
-        'fill-pattern': texId('forest'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_forest' : texId('forest'),
         'fill-opacity': 1,
       },
     },
@@ -175,7 +185,7 @@ export function buildMapStyle(
       source: 'openmaptiles',
       'source-layer': 'park',
       paint: {
-        'fill-pattern': texId('park'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_park' : texId('park'),
         'fill-opacity': 1,
       },
     },
@@ -186,7 +196,7 @@ export function buildMapStyle(
       'source-layer': 'landuse',
       filter: ['in', ['get', 'class'], ['literal', ['pitch', 'stadium', 'playground', 'cemetery', 'grass']]],
       paint: {
-        'fill-pattern': texId('park'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_park' : texId('park'),
       },
     },
     // --- WATER ---
@@ -197,7 +207,7 @@ export function buildMapStyle(
       'source-layer': 'waterway',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': p.waterLine,
+        'line-color': use2DMapItem ? '#3f52ff' : p.waterLine,
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4, 17, 10],
       },
     },
@@ -208,7 +218,7 @@ export function buildMapStyle(
       'source-layer': 'water',
       filter: ['!=', ['get', 'intermittent'], 1],
       paint: {
-        'fill-pattern': texId('water'),
+        'fill-pattern': use2DMapItem ? 'craft_map2d_water' : texId('water'),
       },
     },
     // --- BOUNDARIES ---
@@ -369,17 +379,55 @@ export function buildMapStyle(
         'line-dasharray': [2.2, 2.2],
       },
     },
-    // --- BRIDGES (Wooden/Stone deck styling) ---
+    // --- BRIDGES (Class-accurate widths so minor roads & footpaths never render overly thick) ---
     {
       id: 'road-bridge-casing',
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      filter: ['==', ['get', 'brunnel'], 'bridge'],
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
         'line-color': p.bridgeCasing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 14, 11, 17, 26],
+        'line-width': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          [
+            'match',
+            ['get', 'class'],
+            ['motorway', 'trunk'],
+            4.0,
+            ['primary', 'secondary', 'tertiary'],
+            2.2,
+            1.0,
+          ],
+          14,
+          [
+            'match',
+            ['get', 'class'],
+            ['motorway', 'trunk'],
+            12,
+            ['primary', 'secondary', 'tertiary'],
+            8,
+            ['minor', 'service', 'track'],
+            4.5,
+            2.2,
+          ],
+          17,
+          [
+            'match',
+            ['get', 'class'],
+            ['motorway', 'trunk'],
+            28,
+            ['primary', 'secondary', 'tertiary'],
+            21,
+            ['minor', 'service', 'track'],
+            11,
+            5.5,
+          ],
+        ],
       },
     },
     {
@@ -387,11 +435,49 @@ export function buildMapStyle(
       type: 'line',
       source: 'openmaptiles',
       'source-layer': 'transportation',
-      filter: ['==', ['get', 'brunnel'], 'bridge'],
+      filter: ['all', ['==', ['get', 'brunnel'], 'bridge'], ['!=', ['get', 'class'], 'rail']],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
       paint: {
         'line-pattern': texId('bridgeDeck'),
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 8, 17, 20],
+        'line-width': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          10,
+          [
+            'match',
+            ['get', 'class'],
+            ['motorway', 'trunk'],
+            2.8,
+            ['primary', 'secondary', 'tertiary'],
+            1.4,
+            0.6,
+          ],
+          14,
+          [
+            'match',
+            ['get', 'class'],
+            ['motorway', 'trunk'],
+            9.2,
+            ['primary', 'secondary', 'tertiary'],
+            5.8,
+            ['minor', 'service', 'track'],
+            3.0,
+            1.4,
+          ],
+          17,
+          [
+            'match',
+            ['get', 'class'],
+            ['motorway', 'trunk'],
+            22.5,
+            ['primary', 'secondary', 'tertiary'],
+            16.5,
+            ['minor', 'service', 'track'],
+            8.0,
+            3.6,
+          ],
+        ],
       },
     },
     // --- RAILWAYS (Minecart Rails!) ---
