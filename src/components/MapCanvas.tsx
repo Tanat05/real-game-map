@@ -83,7 +83,11 @@ function buildRouteFeature(coords: [number, number][]) {
   };
 }
 
-function buildPassedCoords(route: RouteData, traveledMeters: number): [number, number][] {
+function buildPassedCoords(
+  route: RouteData,
+  traveledMeters: number,
+  currentPos?: Coordinates | null,
+): [number, number][] {
   if (traveledMeters <= 1 || route.geometry.length < 2) return [];
   const pts: [number, number][] = [route.geometry[0]];
   for (let i = 1; i < route.geometry.length; i++) {
@@ -91,6 +95,12 @@ function buildPassedCoords(route: RouteData, traveledMeters: number): [number, n
       pts.push(route.geometry[i]);
     } else {
       break;
+    }
+  }
+  if (currentPos) {
+    const last = pts[pts.length - 1];
+    if (!last || Math.abs(last[0] - currentPos.lng) > 1e-7 || Math.abs(last[1] - currentPos.lat) > 1e-7) {
+      pts.push([currentPos.lng, currentPos.lat]);
     }
   }
   return pts;
@@ -534,7 +544,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
       source: SRC_PLAYER,
       layout: {
         'icon-image': SPRITE_PLAYER,
-        'icon-size': 1.4,
+        'icon-size': 1.65,
         'icon-rotate': ['get', 'bearing'],
         'icon-rotation-alignment': 'map',
         'icon-allow-overlap': true,
@@ -751,7 +761,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (passedSrc) {
         passedSrc.setData(
           s.route && s.liveNav.traveledDistance > 5
-            ? buildRouteFeature(buildPassedCoords(s.route, s.liveNav.traveledDistance))
+            ? buildRouteFeature(buildPassedCoords(s.route, s.liveNav.traveledDistance, s.liveNav.position))
             : emptyFC(),
         );
       }
@@ -777,14 +787,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (
         s.liveNav.traveledDistance <= 5 ||
         s.liveNav.status === 'arrived' ||
-        now - lastPassedSyncRef.current >= 220
+        now - lastPassedSyncRef.current >= 160
       ) {
         lastPassedSyncRef.current = now;
         const passedSrc = map.getSource(SRC_ROUTE_PASSED) as maplibregl.GeoJSONSource | undefined;
         if (passedSrc) {
           passedSrc.setData(
             s.route && s.liveNav.traveledDistance > 5
-              ? buildRouteFeature(buildPassedCoords(s.route, s.liveNav.traveledDistance))
+              ? buildRouteFeature(buildPassedCoords(s.route, s.liveNav.traveledDistance, s.liveNav.position))
               : emptyFC(),
           );
         }
@@ -818,8 +828,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         for (const pt of routeData.geometry) {
           bounds.extend(pt);
         }
+        const vw = window.innerWidth;
+        const padding =
+          vw <= 720
+            ? { top: 72, bottom: Math.min(340, Math.round(window.innerHeight * 0.44)), left: 32, right: 32 }
+            : vw <= 1024
+              ? { top: 80, bottom: 110, left: 340, right: 56 }
+              : { top: 90, bottom: 110, left: 390, right: 70 };
         map.fitBounds(bounds, {
-          padding: { top: 90, bottom: 110, left: 380, right: 70 },
+          padding,
           pitch: latestRef.current.is3D ? 42 : 0,
           maxZoom: 16.5,
           duration: 900,
@@ -1306,8 +1323,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const targetZoom = Math.max(curZoom, 16.3);
         const nextZoom = curZoom + (targetZoom - curZoom) * (1 - Math.exp(-4.0 * dt));
 
+        // Offset camera forward along heading so the player arrow sits in the lower third (~68%)
+        // like Naver Map / Kakao Navi, without mutating persistent MapLibre padding.
+        const viewH = map.getContainer().clientHeight || 720;
+        const cosLat = Math.max(0.2, Math.cos((sc.lat * Math.PI) / 180));
+        const metersPerPx = (156543.03 * cosLat) / Math.pow(2, nextZoom);
+        const rawAheadM = viewH * (s.is3D ? 0.14 : 0.18) * metersPerPx;
+        const aheadM = Math.max(40, Math.min(200, rawAheadM));
+        const bearingRad = (sc.bearing * Math.PI) / 180;
+        const camLat = sc.lat + (Math.cos(bearingRad) * aheadM) / 111320;
+        const camLng = sc.lng + (Math.sin(bearingRad) * aheadM) / (111320 * cosLat);
+
         map.jumpTo({
-          center: [sc.lng, sc.lat],
+          center: [camLng, camLat],
           bearing: sc.bearing,
           pitch: nextPitch,
           zoom: nextZoom,

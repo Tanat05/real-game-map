@@ -100,39 +100,49 @@ export function interpolateAlongRoute(
   }
 
   const total = cumulative[cumulative.length - 1];
+  const samplePoint = (dist: number): Coordinates => {
+    const clamped = Math.max(0, Math.min(total, dist));
+    let lo = 0;
+    let hi = cumulative.length - 2;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (cumulative[mid] <= clamped && clamped <= cumulative[mid + 1]) {
+        lo = mid;
+        break;
+      }
+      if (cumulative[mid] < clamped) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    const i = Math.max(0, Math.min(coords.length - 2, lo));
+    const segStart = cumulative[i];
+    const segLen = Math.max(0.001, cumulative[i + 1] - segStart);
+    const t = Math.max(0, Math.min(1, (clamped - segStart) / segLen));
+    return {
+      lng: coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t,
+      lat: coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t,
+    };
+  };
+
   if (distanceMeters >= total) {
     const last = coords.length - 1;
-    const bearing = computeBearing(
-      { lng: coords[last - 1][0], lat: coords[last - 1][1] },
-      { lng: coords[last][0], lat: coords[last][1] },
-    );
-    return { lng: coords[last][0], lat: coords[last][1], bearing };
+    const prev = samplePoint(Math.max(0, total - 20));
+    const end = { lng: coords[last][0], lat: coords[last][1] };
+    return { lng: end.lng, lat: end.lat, bearing: computeBearing(prev, end) };
   }
 
-  let lo = 0;
-  let hi = cumulative.length - 2;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (cumulative[mid] <= distanceMeters && distanceMeters <= cumulative[mid + 1]) {
-      lo = mid;
-      break;
-    }
-    if (cumulative[mid] < distanceMeters) lo = mid + 1;
-    else hi = mid - 1;
-  }
-
-  const i = Math.max(0, Math.min(coords.length - 2, lo));
-  const segStart = cumulative[i];
-  const segLen = Math.max(0.001, cumulative[i + 1] - segStart);
-  const t = Math.max(0, Math.min(1, (distanceMeters - segStart) / segLen));
-
-  const p0 = { lng: coords[i][0], lat: coords[i][1] };
-  const p1 = { lng: coords[i + 1][0], lat: coords[i + 1][1] };
+  const cur = samplePoint(distanceMeters);
+  // Look ahead ~22m so bearing transitions smoothly across intersections & curved segments
+  const aheadDist = Math.min(total, distanceMeters + 22);
+  const ahead = samplePoint(aheadDist);
+  const bearing =
+    haversineMeters(cur, ahead) >= 1.5
+      ? computeBearing(cur, ahead)
+      : computeBearing(samplePoint(Math.max(0, distanceMeters - 12)), cur);
 
   return {
-    lng: p0.lng + (p1.lng - p0.lng) * t,
-    lat: p0.lat + (p1.lat - p0.lat) * t,
-    bearing: computeBearing(p0, p1),
+    lng: cur.lng,
+    lat: cur.lat,
+    bearing,
   };
 }
 
@@ -140,17 +150,57 @@ export function findNearestDistanceAlongRoute(
   coords: [number, number][],
   cumulative: number[],
   point: Coordinates,
-): { distanceMeters: number; crossTrackMeters: number } {
+): { distanceMeters: number; crossTrackMeters: number; bearing: number } {
+  if (coords.length === 0) {
+    return { distanceMeters: 0, crossTrackMeters: Infinity, bearing: 0 };
+  }
+  if (coords.length === 1) {
+    return {
+      distanceMeters: 0,
+      crossTrackMeters: haversineMeters(point, { lng: coords[0][0], lat: coords[0][1] }),
+      bearing: 0,
+    };
+  }
+
+  const latScale = 111320;
+  const lngScale = 111320 * Math.cos((point.lat * Math.PI) / 180);
+
   let bestDist = Infinity;
   let bestAlong = 0;
-  for (let i = 0; i < coords.length; i++) {
-    const d = haversineMeters(point, { lng: coords[i][0], lat: coords[i][1] });
-    if (d < bestDist) {
-      bestDist = d;
-      bestAlong = cumulative[i] ?? 0;
+  let bestBearing = 0;
+
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = { lng: coords[i][0], lat: coords[i][1] };
+    const b = { lng: coords[i + 1][0], lat: coords[i + 1][1] };
+
+    const ax = (a.lng - point.lng) * lngScale;
+    const ay = (a.lat - point.lat) * latScale;
+    const bx = (b.lng - point.lng) * lngScale;
+    const by = (b.lat - point.lat) * latScale;
+
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0.0001 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+
+    const px = ax + dx * t;
+    const py = ay + dy * t;
+    const dist = Math.hypot(px, py);
+
+    if (dist < bestDist) {
+      bestDist = dist;
+      const segStart = cumulative[i] ?? 0;
+      const segEnd = cumulative[i + 1] ?? segStart;
+      bestAlong = segStart + (segEnd - segStart) * t;
+      bestBearing = computeBearing(a, b);
     }
   }
-  return { distanceMeters: bestAlong, crossTrackMeters: bestDist };
+
+  return {
+    distanceMeters: bestAlong,
+    crossTrackMeters: bestDist,
+    bearing: bestBearing,
+  };
 }
 
 function mapValhallaManeuver(type: number): ManeuverIcon {

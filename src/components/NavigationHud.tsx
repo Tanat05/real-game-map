@@ -35,7 +35,12 @@ export function NavigationHud({
   const t = TRANSLATIONS[locale];
   const isArrived = liveNav.status === 'arrived';
   const currentStep = route.steps[liveNav.currentStepIndex] ?? route.steps[0];
-  const nextStep = route.steps[liveNav.currentStepIndex + 1];
+  // distanceToNextTurn is remaining distance to the END of currentStep (where nextStep begins).
+  // Display upcomingStep (nextStep) so icon, distance, text, and voice guidance ALWAYS match!
+  const upcomingStep = route.steps[liveNav.currentStepIndex + 1] ?? currentStep;
+  const afterNextStep = route.steps[liveNav.currentStepIndex + 1]
+    ? route.steps[liveNav.currentStepIndex + 2]
+    : undefined;
 
   return (
     <>
@@ -47,7 +52,7 @@ export function NavigationHud({
         <div className="nav-hud-main">
           <div className="nav-hud-icon">
             <TurnIcon
-              maneuver={isArrived ? 'arrive' : currentStep?.maneuver ?? 'straight'}
+              maneuver={isArrived ? 'arrive' : upcomingStep?.maneuver ?? 'straight'}
               size={34}
             />
           </div>
@@ -60,17 +65,29 @@ export function NavigationHud({
             <div className="nav-hud-instr">
               {isArrived
                 ? t.arrivedDesc(route.destination.name)
-                : currentStep?.instruction ?? t.defaultInstruction}
+                : upcomingStep?.instruction ?? t.defaultInstruction}
             </div>
           </div>
         </div>
-        {!isArrived && nextStep && (
+        {!isArrived && afterNextStep && (
           <div className="nav-hud-next-strip">
             <span className="nav-hud-next-badge">{t.nextPrefix}</span>
-            <span className="nav-hud-next-text">{nextStep.instruction}</span>
+            <span className="nav-hud-next-text">{afterNextStep.instruction}</span>
           </div>
         )}
       </section>
+
+      {/* Floating Re-center Pill above bottom bar so it never crowds/clips the mobile control row */}
+      {!liveNav.followCamera && !isArrived && (
+        <button
+          id="btn-nav-recenter"
+          type="button"
+          className="nav-recenter-btn"
+          onClick={onToggleFollow}
+        >
+          ◎ {t.followMe}
+        </button>
+      )}
 
       {/* Bottom Floating Navigation Bar (Naver Map style) */}
       <div className="mc-panel nav-bottom-bar" role="region" aria-label={t.remainingPrefix}>
@@ -108,16 +125,6 @@ export function NavigationHud({
                 {liveNav.status === 'paused' ? t.resume : t.pause}
               </button>
             </>
-          )}
-
-          {!liveNav.followCamera && !isArrived && (
-            <button
-              type="button"
-              className="mc-btn mc-btn-primary"
-              onClick={onToggleFollow}
-            >
-              {t.followMe}
-            </button>
           )}
 
           <button

@@ -54,7 +54,10 @@ export function CarPlayView({
   }, []);
 
   const isArrived = liveNav.status === 'arrived';
-  const currentStep = route?.steps[liveNav.currentStepIndex] ?? route?.steps[0];
+  const currentStep =
+    liveNav.status === 'idle'
+      ? route?.steps[0]
+      : route?.steps[liveNav.currentStepIndex + 1] ?? route?.steps[liveNav.currentStepIndex];
   const speedKmh = Math.max(0, Math.round(liveNav.speedMetersPerSec * 3.6));
 
   return (

@@ -411,6 +411,7 @@ export default function App() {
     gpsWatchRef.current = null;
     platform.stopSpeech();
     lastSpokenStepRef.current = -1;
+    spokenStagesRef.current.clear();
     setLiveNav(INITIAL_NAV_STATE);
   }, []);
 
@@ -494,27 +495,29 @@ export default function App() {
 
     const startPt = interpolateAlongRoute(route.geometry, route.cumulativeDistances, 0);
     const firstStep = route.steps[0];
+    const simBaseSpeed = mode === 'walking' ? 1.6 : mode === 'cycling' ? 5.5 : 14;
     setLiveNav({
       status: 'simulating',
       position: { lng: startPt.lng, lat: startPt.lat },
       bearing: startPt.bearing,
       currentStepIndex: 0,
-      distanceToNextTurn: firstStep?.distanceMeters ?? route.distanceMeters,
+      distanceToNextTurn: firstStep?.endDistanceMeters ?? route.distanceMeters,
       traveledDistance: 0,
       remainingDistance: route.distanceMeters,
       remainingSeconds: route.durationSeconds,
-      speedMetersPerSec: 18,
+      speedMetersPerSec: simBaseSpeed * simSpeed,
       followCamera: true,
     });
 
     if (voiceEnabled && firstStep?.instruction) {
       platform.speak(t.simStartSpeech(firstStep.instruction), locale);
     }
-  }, [route, voiceEnabled, t, locale]);
+  }, [route, mode, simSpeed, voiceEnabled, t, locale]);
 
   const handleStartGpsNav = useCallback(async () => {
     if (!route) return;
     stopNavigation();
+    spokenStagesRef.current.clear();
 
     try {
       const initial = await platform.getCurrentPosition();
@@ -531,7 +534,10 @@ export default function App() {
       setLiveNav({
         status: 'gps',
         position: initial.coords,
-        bearing: initial.heading ?? 0,
+        bearing:
+          typeof initial.heading === 'number' && Number.isFinite(initial.heading) && (initial.speed ?? 0) > 1
+            ? initial.heading
+            : nearest.bearing,
         currentStepIndex: stepIdx,
         distanceToNextTurn: Math.max(
           0,
@@ -565,7 +571,10 @@ export default function App() {
             ...prev,
             status: arrived ? 'arrived' : 'gps',
             position: pos.coords,
-            bearing: pos.heading ?? prev.bearing,
+            bearing:
+              typeof pos.heading === 'number' && Number.isFinite(pos.heading) && (pos.speed ?? 0) > 1
+                ? pos.heading
+                : snap.bearing || prev.bearing,
             currentStepIndex: idx,
             distanceToNextTurn: Math.max(
               0,
@@ -625,7 +634,8 @@ export default function App() {
     const totalLen =
       route.cumulativeDistances[route.cumulativeDistances.length - 1] ||
       route.distanceMeters;
-    const baseSpeed = mode === 'walking' ? 22 : mode === 'cycling' ? 38 : 65;
+    // Realistic city speeds in m/s: driving ~50km/h, cycling ~20km/h, walking ~5.8km/h
+    const baseSpeed = mode === 'walking' ? 1.6 : mode === 'cycling' ? 5.5 : 14;
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -1015,6 +1025,7 @@ export default function App() {
       {!carPlayMode &&
         !isNavigating &&
         !settingsOpen &&
+        !route &&
         gpsPermission === 'prompt' &&
         !gpsPromptDismissed && (
           <div className="gps-prompt-card" role="dialog" aria-label="Location permission">
