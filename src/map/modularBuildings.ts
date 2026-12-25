@@ -201,6 +201,95 @@ function buildOrientedBox(
   ]);
 }
 
+const VOXEL_GRID_M = 3.5;
+
+function isAxisAlignedRing(ring: [number, number][]): boolean {
+  if (ring.length !== 5) return false;
+  for (let i = 0; i < 4; i++) {
+    const dx = Math.abs(ring[i + 1][0] - ring[i][0]);
+    const dy = Math.abs(ring[i + 1][1] - ring[i][1]);
+    if (dx > 1e-8 && dy > 1e-8) return false;
+  }
+  return true;
+}
+
+/**
+ * Converts any arbitrary diagonal/curved building polygon (30°/60°/etc.) into
+ * pure 90° North-South / East-West Minecraft voxel block strips on a global grid.
+ * Zero diagonal walls or slanted polygons can ever exist.
+ */
+function voxelizeRingToStrips(ring: [number, number][]): [number, number][][] {
+  if (isAxisAlignedRing(ring)) return [ring];
+
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [lng, lat] = ring[i];
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+
+  const midLat = (minLat + maxLat) * 0.5;
+  const mPerDegLng = Math.max(10000, M_PER_DEG_LAT * Math.cos((midLat * Math.PI) / 180));
+  const spanX = (maxLng - minLng) * mPerDegLng;
+  const spanY = (maxLat - minLat) * M_PER_DEG_LAT;
+  // Adaptive block size keeps huge malls fast (<= 10 rows) while staying strictly orthogonal
+  const blockM = Math.max(VOXEL_GRID_M, Math.max(spanX, spanY) / 10);
+  const dLng = blockM / mPerDegLng;
+  const dLat = blockM / M_PER_DEG_LAT;
+
+  const gx0 = Math.floor(minLng / dLng);
+  const gx1 = Math.ceil(maxLng / dLng);
+  const gy0 = Math.floor(minLat / dLat);
+  const gy1 = Math.ceil(maxLat / dLat);
+
+  const strips: [number, number][][] = [];
+  for (let gy = gy0; gy < gy1; gy++) {
+    const cy = (gy + 0.5) * dLat;
+    let runStart = -1;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const inside = gx < gx1 && pointInRing((gx + 0.5) * dLng, cy, ring);
+      if (inside && runStart < 0) {
+        runStart = gx;
+      } else if (!inside && runStart >= 0) {
+        const x0 = runStart * dLng;
+        const x1 = gx * dLng;
+        const y0 = gy * dLat;
+        const y1 = (gy + 1) * dLat;
+        strips.push([
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+          [x0, y0],
+        ]);
+        runStart = -1;
+      }
+    }
+  }
+
+  if (strips.length > 0) return strips;
+
+  // Tiny building smaller than one cell: snap to a single orthogonal 1-block square
+  const cx = (minLng + maxLng) * 0.5;
+  const cy = (minLat + maxLat) * 0.5;
+  const x0 = Math.floor(cx / dLng) * dLng;
+  const y0 = Math.floor(cy / dLat) * dLat;
+  return [
+    [
+      [x0, y0],
+      [x0 + dLng, y0],
+      [x0 + dLng, y0 + dLat],
+      [x0, y0 + dLat],
+      [x0, y0],
+    ],
+  ];
+}
+
 function pushPoly(
   arr: ExtrusionFeature[],
   ring: [number, number][],
@@ -209,11 +298,15 @@ function pushPoly(
   height: number,
 ): void {
   if (height <= base + 0.05) return;
-  arr.push({
-    type: 'Feature',
-    properties: { tex: tex(textureKey), base, height },
-    geometry: { type: 'Polygon', coordinates: [ring] },
-  });
+  const texName = tex(textureKey);
+  const strips = voxelizeRingToStrips(ring);
+  for (let i = 0; i < strips.length; i++) {
+    arr.push({
+      type: 'Feature',
+      properties: { tex: texName, base, height },
+      geometry: { type: 'Polygon', coordinates: [strips[i]] },
+    });
+  }
 }
 
 function pushFlat(
@@ -222,11 +315,15 @@ function pushFlat(
   textureKey: keyof TextureMap,
   purpose: string,
 ): void {
-  arr.push({
-    type: 'Feature',
-    properties: { tex: tex(textureKey), purpose },
-    geometry: { type: 'Polygon', coordinates: [ring] },
-  });
+  const texName = tex(textureKey);
+  const strips = voxelizeRingToStrips(ring);
+  for (let i = 0; i < strips.length; i++) {
+    arr.push({
+      type: 'Feature',
+      properties: { tex: texName, purpose },
+      geometry: { type: 'Polygon', coordinates: [strips[i]] },
+    });
+  }
 }
 
 interface PoiHint {
