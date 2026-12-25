@@ -849,12 +849,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         for (const [key, frames] of entries) {
           const id = texId(key);
           if (map.hasImage(id)) {
-            map.updateImage(id, frames[tick % frames.length]);
+            const frameIdx =
+              key === 'roofBeacon'
+                ? Math.floor(tick / 3) % frames.length
+                : tick % frames.length;
+            map.updateImage(id, frames[frameIdx]);
             updated = true;
           }
         }
         if (updated) map.triggerRepaint();
-      }, 220);
+      }, 160);
 
       return () => window.clearInterval(timer);
     }, [theme]);

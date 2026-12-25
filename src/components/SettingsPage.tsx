@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { GameThemePack, ThemeId } from '../types/map';
-import type { LocationPermissionState } from '../services/platform';
+import { platform, type LocationPermissionState } from '../services/platform';
 import type { LoadedResourcePack } from '../textures/resourcePackLoader';
 import { LOCALE_OPTIONS, TRANSLATIONS, type Locale } from '../i18n/translations';
 import { ThemeSwatchIcon } from './PixelIcons';
@@ -56,6 +56,9 @@ const SETTINGS_COPY: Record<
     sectionGps: string;
     gpsLabel: string;
     gpsRequestBtn: string;
+    gpsBlockedHintWeb: string;
+    gpsBlockedHintNative: string;
+    gpsInsecureHint: string;
     gpsStatus: Record<LocationPermissionState, string>;
   }
 > = {
@@ -86,6 +89,9 @@ const SETTINGS_COPY: Record<
     sectionGps: '위치 권한 (GPS)',
     gpsLabel: '현재 권한 상태',
     gpsRequestBtn: '권한 요청',
+    gpsBlockedHintWeb: '브라우저 주소창 왼쪽 자물쇠/설정 아이콘 → 위치 → "허용"으로 변경 후 다시 시도하세요. (카톡·인스타 등 인앱 브라우저에서는 Chrome/Safari로 열어 주세요.)',
+    gpsBlockedHintNative: '휴대폰 설정 → 앱 → CraftNavi → 권한 → 위치 → "앱 사용 중에만 허용"으로 변경해 주세요.',
+    gpsInsecureHint: 'HTTPS 보안 연결에서만 위치 정보(GPS)가 동작합니다.',
     gpsStatus: {
       granted: '허용됨',
       prompt: '요청 필요',
@@ -120,6 +126,9 @@ const SETTINGS_COPY: Record<
     sectionGps: 'Location (GPS)',
     gpsLabel: 'Permission status',
     gpsRequestBtn: 'Request GPS',
+    gpsBlockedHintWeb: 'Click the lock/settings icon in your browser address bar → Location → Allow, then retry. (In KakaoTalk/Instagram in-app browsers, open in Chrome/Safari.)',
+    gpsBlockedHintNative: 'Go to Device Settings → Apps → CraftNavi → Permissions → Location → Allow while using the app.',
+    gpsInsecureHint: 'Location (GPS) requires a secure HTTPS connection.',
     gpsStatus: {
       granted: 'Granted',
       prompt: 'Not requested',
@@ -154,6 +163,9 @@ const SETTINGS_COPY: Record<
     sectionGps: '位置情報権限 (GPS)',
     gpsLabel: '現在の状態',
     gpsRequestBtn: '権限をリクエスト',
+    gpsBlockedHintWeb: 'アドレスバー左の鍵/設定アイコン → 位置情報 →「許可」に変更後、再試行してください。',
+    gpsBlockedHintNative: '端末の設定 → アプリ → CraftNavi → 権限 → 位置情報 →「アプリの使用中のみ許可」に変更してください。',
+    gpsInsecureHint: '位置情報(GPS)はHTTPS接続でのみ利用できます。',
     gpsStatus: {
       granted: '許可済み',
       prompt: '未設定',
@@ -188,6 +200,9 @@ const SETTINGS_COPY: Record<
     sectionGps: '定位权限 (GPS)',
     gpsLabel: '当前状态',
     gpsRequestBtn: '请求定位',
+    gpsBlockedHintWeb: '点击浏览器地址栏左侧的锁/设置图标 → 位置信息 → 允许，然后重试。',
+    gpsBlockedHintNative: '请在系统设置 → 应用 → CraftNavi → 权限 → 位置信息中设为“仅在使用时允许”。',
+    gpsInsecureHint: '定位功能 (GPS) 仅支持 HTTPS 安全连接。',
     gpsStatus: {
       granted: '已允许',
       prompt: '待授权',
@@ -413,23 +428,35 @@ export function SettingsPage({
           {/* GPS Permission Section */}
           <section>
             <h3 className="settings-section-title">{s.sectionGps}</h3>
-            <div className="settings-row">
-              <div>
-                <div className="settings-row-label">{s.gpsLabel}</div>
-                <div style={{ marginTop: 4 }}>
-                  <span className={`perm-badge ${gpsPermission}`}>
-                    {s.gpsStatus[gpsPermission]}
-                  </span>
+            <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <div>
+                  <div className="settings-row-label">{s.gpsLabel}</div>
+                  <div style={{ marginTop: 4 }}>
+                    <span className={`perm-badge ${gpsPermission}`}>
+                      {s.gpsStatus[gpsPermission]}
+                    </span>
+                  </div>
                 </div>
+                <button
+                  id="btn-settings-request-gps"
+                  type="button"
+                  className="mc-btn mc-btn-primary"
+                  onClick={onRequestGps}
+                >
+                  {s.gpsRequestBtn}
+                </button>
               </div>
-              <button
-                id="btn-settings-request-gps"
-                type="button"
-                className="mc-btn mc-btn-primary"
-                onClick={onRequestGps}
-              >
-                {s.gpsRequestBtn}
-              </button>
+              {gpsPermission === 'denied' && (
+                <div className="settings-row-desc" style={{ color: '#e11d48', lineHeight: 1.45 }}>
+                  {platform.isNativeApp() ? s.gpsBlockedHintNative : s.gpsBlockedHintWeb}
+                </div>
+              )}
+              {gpsPermission === 'unavailable' && (
+                <div className="settings-row-desc" style={{ color: '#d97706', lineHeight: 1.45 }}>
+                  {s.gpsInsecureHint}
+                </div>
+              )}
             </div>
           </section>
         </div>

@@ -8,7 +8,7 @@
  */
 const config = {
   appId: 'kr.craftnavi.app',
-  appName: '크래프트내비',
+  appName: 'CraftNavi',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

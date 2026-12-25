@@ -30,68 +30,79 @@ function makeRailTexture(
 }
 
 /**
- * Generates seamless 8-frame flowing Minecraft liquid animation (water / lava).
- * Each frame scrolls ripples downward on the 16×16 pixel grid and shifts a subtle
- * horizontal foam glint so lakes, rivers, and lava visibly flow in real time.
+ * Generates an authentic Minecraft-style `water_still` / `lava_still` animation.
+ * Unlike a conveyor-belt vertical scroll, real Minecraft still water slowly breathes
+ * and morphs soft organic caustic bands in place across a seamless periodic loop.
  */
 function makeLiquidFrames(
   palette: string[],
   ripple: string,
   seed: number,
   highlight: string,
-  frameCount = 8,
+  frameCount = 16,
 ): ImageData[] {
   const size = 16;
   const targetSize = 64;
   const scale = targetSize / size;
-  const base = new PixelGrid(size);
-  base.liquid(palette, ripple, seed, highlight);
-  const src = base.toImageData(size).data;
 
   const parseRgb = (hex: string): [number, number, number] => {
     const clean = hex.replace('#', '');
     const n = parseInt(clean, 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   };
-  const [hr, hg, hb] = parseRgb(highlight);
-  const [rr, rg, rb] = parseRgb(ripple);
 
+  // Ordered dark -> mid -> light -> highlight tones
+  const ramp: [number, number, number][] = [
+    parseRgb(palette[0]),
+    parseRgb(palette[1] ?? palette[0]),
+    parseRgb(palette[3] ?? palette[2] ?? palette[0]),
+    parseRgb(ripple),
+    parseRgb(highlight),
+  ];
+
+  const TAU = Math.PI * 2;
+  const phase = (seed % 17) * 0.37;
   const frames: ImageData[] = [];
 
   for (let f = 0; f < frameCount; f++) {
+    const t = (f / frameCount) * TAU;
     const frame16 = new Uint8ClampedArray(size * size * 4);
-    const shiftY = Math.floor((f * size) / frameCount);
-    const waveX = f % 2 === 0 ? 0 : 1;
 
     for (let y = 0; y < size; y++) {
-      const sy = (y - shiftY + size) % size;
-      const rowShift = ((y + f) & 3) === 0 ? waveX : 0;
+      const ny = (y / size) * TAU;
       for (let x = 0; x < size; x++) {
-        const sx = (x - rowShift + size) % size;
-        const si = (sy * size + sx) * 4;
+        const nx = (x / size) * TAU;
+
+        // Smooth toroidal interference field: wraps seamlessly across X, Y, and Time
+        const w1 = Math.sin(nx * 1 + ny * 2 - t + phase);
+        const w2 = Math.cos(nx * 2 - ny * 1 + t + phase * 1.3);
+        const w3 = Math.sin(nx * 1 - ny * 1 - t * 2 + phase * 0.7);
+        const w4 = Math.cos(ny * 2 + t + Math.sin(nx + t) * 0.65);
+
+        // Combine into [0, 1] with gentle cellular/caustic contrast
+        const val = (w1 * 0.28 + w2 * 0.26 + w3 * 0.2 + w4 * 0.26) * 0.5 + 0.5;
+
+        // Subtle deterministic grain so each block feels textured like Minecraft pixels
+        const grain = ((x * 37 + y * 91 + seed * 13) & 15) / 15;
+        const v = val + (grain - 0.5) * 0.08;
+
+        let idx = 1;
+        if (v < 0.28) idx = 0;
+        else if (v < 0.53) idx = 1;
+        else if (v < 0.72) idx = 2;
+        else if (v < 0.87) idx = 3;
+        else idx = 4;
+
+        const [r, g, b] = ramp[idx];
         const di = (y * size + x) * 4;
-        frame16[di] = src[si];
-        frame16[di + 1] = src[si + 1];
-        frame16[di + 2] = src[si + 2];
-        frame16[di + 3] = src[si + 3];
+        frame16[di] = r;
+        frame16[di + 1] = g;
+        frame16[di + 2] = b;
+        frame16[di + 3] = 255;
       }
     }
 
-    // Subtle shimmering crest pixels moving diagonally
-    const setPx = (px: number, py: number, r: number, g: number, b: number) => {
-      const i = (((py % size) + size) % size) * size + (((px % size) + size) % size);
-      const di = i * 4;
-      frame16[di] = r;
-      frame16[di + 1] = g;
-      frame16[di + 2] = b;
-      frame16[di + 3] = 255;
-    };
-    const crestY = (f * 2 + 1) % size;
-    const crestX = (f * 3 + seed) % size;
-    setPx(crestX, crestY, hr, hg, hb);
-    setPx(crestX + 7, crestY + 8, rr, rg, rb);
-
-    // Upscale nearest-neighbor to 64×64
+    // Nearest-neighbor 4× upscale to unified 64×64 Minecraft block scale
     const out = new Uint8ClampedArray(targetSize * targetSize * 4);
     for (let y = 0; y < targetSize; y++) {
       const sy = Math.floor(y / scale);

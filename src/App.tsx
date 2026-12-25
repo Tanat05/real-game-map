@@ -119,7 +119,7 @@ export default function App() {
 
   const simDistRef = useRef(0);
   const lastSpokenStepRef = useRef(-1);
-  const gpsWatchRef = useRef<number | null>(null);
+  const gpsWatchRef = useRef<string | number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const autoPromptedRef = useRef(false);
 
@@ -129,41 +129,58 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Automatically check & prompt GPS permission on startup so the OS/browser dialog appears
+  // Check GPS permission, listen for live browser permission changes, and auto-request only inside native Capacitor APK
   useEffect(() => {
     if (autoPromptedRef.current) return;
     autoPromptedRef.current = true;
     let cancelled = false;
+
+    const unsubscribe = platform.watchLocationPermission((state) => {
+      if (!cancelled) setGpsPermission(state);
+    });
 
     (async () => {
       const state = await platform.queryLocationPermission();
       if (cancelled) return;
       setGpsPermission(state);
 
-      if (state === 'granted' || state === 'prompt') {
+      if (platform.isNativeApp() && state !== 'granted') {
+        const next = await platform.requestLocationPermission();
+        if (cancelled) return;
+        setGpsPermission(next);
+        if (next === 'granted') {
+          try {
+            const pos = await platform.getCurrentPosition();
+            if (!cancelled) {
+              setLiveNav((prev) =>
+                prev.status === 'idle'
+                  ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
+                  : prev,
+              );
+            }
+          } catch {
+            // Permission is granted; user can tap My Location when ready
+          }
+        }
+      } else if (state === 'granted') {
         try {
           const pos = await platform.getCurrentPosition();
-          if (cancelled) return;
-          setGpsPermission('granted');
-          setLiveNav((prev) =>
-            prev.status === 'idle'
-              ? {
-                  ...prev,
-                  position: pos.coords,
-                  bearing: pos.heading ?? prev.bearing,
-                }
-              : prev,
-          );
+          if (!cancelled) {
+            setLiveNav((prev) =>
+              prev.status === 'idle'
+                ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
+                : prev,
+            );
+          }
         } catch {
-          if (cancelled) return;
-          const nextState = await platform.queryLocationPermission();
-          setGpsPermission(nextState);
+          // Ignore temporary GPS timeout on startup
         }
       }
     })();
 
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 

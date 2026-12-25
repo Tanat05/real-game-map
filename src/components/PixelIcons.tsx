@@ -2,18 +2,19 @@ import type { ManeuverIcon, ThemeId, TravelMode } from '../types/map';
 
 export function CraftLogoIcon() {
   return (
-    <svg width="28" height="28" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
-      {/* Grass Block isometric mini icon */}
-      <polygon points="8,1 15,4 8,7 1,4" fill="#79b546" />
-      <polygon points="8,1 11,2.5 8,4 5,2.5" fill="#8fd159" />
-      <polygon points="1,4 8,7 8,15 1,12" fill="#866043" />
-      <polygon points="8,7 15,4 15,12 8,15" fill="#6b4a32" />
-      <polygon points="1,4 8,7 8,9 5,8 3,9 1,7" fill="#5da030" />
-      <polygon points="8,7 15,4 15,6.5 13,8 10,7 8,9" fill="#4f8c27" />
-      {/* Mini road/diamond highlight */}
-      <rect x="6" y="3" width="4" height="2" fill="#32f5e6" opacity="0.9" />
-      <polygon points="8,1 15,4 15,12 8,15 1,12 1,4" fill="none" stroke="#141210" strokeWidth="0.9" />
-    </svg>
+    <img
+      src="./logo.png"
+      alt="CraftNavi"
+      width={30}
+      height={30}
+      style={{
+        borderRadius: 7,
+        objectFit: 'cover',
+        display: 'block',
+        flexShrink: 0,
+        boxShadow: '0 1px 4px rgba(0, 0, 0, 0.22)',
+      }}
+    />
   );
 }
 
