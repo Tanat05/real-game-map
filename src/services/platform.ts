@@ -394,14 +394,16 @@ class HybridPlatformBridge implements PlatformBridge {
     }
   }
 
-  speak(text: string, locale: Locale = 'ko'): void {
+  speak(text: string, locale: Locale = 'ko', interrupt = false): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
-      window.speechSynthesis.cancel();
+      if (interrupt) {
+        window.speechSynthesis.cancel();
+      }
       const bcp47 = LOCALE_MAP[locale].bcp47;
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = bcp47;
-      utterance.rate = 1.05;
+      utterance.rate = 1.02;
       utterance.pitch = 1.0;
 
       const voices = window.speechSynthesis.getVoices();

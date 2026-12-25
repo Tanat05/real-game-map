@@ -116,6 +116,29 @@ function findStepIndexForDistance(route: RouteData, distMeters: number): number 
   return 0;
 }
 
+function formatTurnVoicePrompt(
+  instruction: string,
+  stage: '300m' | '100m' | 'now',
+  locale: Locale,
+): string {
+  if (stage === '300m') {
+    if (locale === 'ko') return `약 300미터 앞, ${instruction}`;
+    if (locale === 'ja') return `およそ300メートル先、${instruction}`;
+    if (locale === 'zh') return `约300米后，${instruction}`;
+    return `In 300 meters, ${instruction}`;
+  }
+  if (stage === '100m') {
+    if (locale === 'ko') return `약 100미터 앞, ${instruction}`;
+    if (locale === 'ja') return `およそ100メートル先、${instruction}`;
+    if (locale === 'zh') return `约100米后，${instruction}`;
+    return `In 100 meters, ${instruction}`;
+  }
+  if (locale === 'ko') return `잠시 후, ${instruction}`;
+  if (locale === 'ja') return `まもなく、${instruction}`;
+  if (locale === 'zh') return `前方即将，${instruction}`;
+  return `Now, ${instruction}`;
+}
+
 export default function App() {
   const mapRef = useRef<MapCanvasHandle | null>(null);
   const themes = useMemo(() => getThemeList(), []);
@@ -261,6 +284,7 @@ export default function App() {
 
   const simDistRef = useRef(0);
   const lastSpokenStepRef = useRef(-1);
+  const spokenStagesRef = useRef<Set<string>>(new Set());
   const gpsWatchRef = useRef<string | number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const autoPromptedRef = useRef(false);
@@ -447,6 +471,7 @@ export default function App() {
     gpsWatchRef.current = null;
     simDistRef.current = 0;
     lastSpokenStepRef.current = 0;
+    spokenStagesRef.current.clear();
 
     const startPt = interpolateAlongRoute(route.geometry, route.cumulativeDistances, 0);
     const firstStep = route.steps[0];
@@ -534,10 +559,33 @@ export default function App() {
             speedMetersPerSec: pos.speed ?? 0,
           }));
 
-          if (voiceEnabled && idx !== lastSpokenStepRef.current) {
-            lastSpokenStepRef.current = idx;
-            const instr = route.steps[idx]?.instruction;
-            if (instr) platform.speak(instr, locale);
+          if (voiceEnabled) {
+            const nextStep = route.steps[idx + 1];
+            const distToNext = Math.max(
+              0,
+              (route.steps[idx]?.endDistanceMeters ?? route.distanceMeters) -
+                snap.distanceMeters,
+            );
+            if (nextStep?.instruction) {
+              const stage: '300m' | '100m' | 'now' | null =
+                distToNext <= 35
+                  ? 'now'
+                  : distToNext <= 120
+                    ? '100m'
+                    : distToNext <= 320
+                      ? '300m'
+                      : null;
+              if (stage) {
+                const key = `${idx}:${stage}`;
+                if (!spokenStagesRef.current.has(key)) {
+                  spokenStagesRef.current.add(key);
+                  platform.speak(
+                    formatTurnVoicePrompt(nextStep.instruction, stage, locale),
+                    locale,
+                  );
+                }
+              }
+            }
           }
         },
         (err) => {
@@ -583,9 +631,28 @@ export default function App() {
       const ratio = totalLen > 0 ? remaining / totalLen : 0;
       const arrived = dist >= totalLen;
 
-      if (voiceEnabled && stepIdx !== lastSpokenStepRef.current && currentStep) {
-        lastSpokenStepRef.current = stepIdx;
-        platform.speak(currentStep.instruction, locale);
+      if (voiceEnabled) {
+        const nextStep = route.steps[stepIdx + 1];
+        if (nextStep?.instruction) {
+          const stage: '300m' | '100m' | 'now' | null =
+            nextTurnDist <= 35
+              ? 'now'
+              : nextTurnDist <= 120
+                ? '100m'
+                : nextTurnDist <= 320
+                  ? '300m'
+                  : null;
+          if (stage) {
+            const key = `${stepIdx}:${stage}`;
+            if (!spokenStagesRef.current.has(key)) {
+              spokenStagesRef.current.add(key);
+              platform.speak(
+                formatTurnVoicePrompt(nextStep.instruction, stage, locale),
+                locale,
+              );
+            }
+          }
+        }
       }
 
       setLiveNav((prev) => ({
