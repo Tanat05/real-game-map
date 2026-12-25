@@ -74,8 +74,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.0' }}
-          name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.0' }} — 크래프트내비 (CraftNavi)
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.1' }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.1' }} — CraftNavi
           generate_release_notes: true
           files: |
             craftnavi-android.apk
