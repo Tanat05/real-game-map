@@ -23,6 +23,27 @@ export const SPRITE_PLAYER = 'craft_sprite_player';
  * current MapLibre style. Must be called on every `style.load` because
  * `map.setStyle(...)` clears previously registered images.
  */
+function patternPixelRatio(key: keyof TextureMap): number {
+  if (
+    key === 'bldgBase' ||
+    key.startsWith('wall') ||
+    key.startsWith('roof')
+  ) {
+    return 4;
+  }
+  if (
+    key === 'roadHighway' ||
+    key === 'roadPrimary' ||
+    key === 'roadMinor' ||
+    key === 'roadPath' ||
+    key === 'rail' ||
+    key === 'bridgeDeck'
+  ) {
+    return 2.5;
+  }
+  return 3;
+}
+
 export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): void {
   const keys = Object.keys(theme.textures) as Array<keyof TextureMap>;
   for (const key of keys) {
@@ -31,7 +52,7 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
     if (map.hasImage(id)) {
       map.updateImage(id, imgData);
     } else {
-      map.addImage(id, imgData, { pixelRatio: 2 });
+      map.addImage(id, imgData, { pixelRatio: patternPixelRatio(key) });
     }
   }
 
@@ -39,7 +60,7 @@ export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): v
   const map2dTextures = create2DMapTextures();
   for (const [id, imgData] of Object.entries(map2dTextures)) {
     if (map.hasImage(id)) map.updateImage(id, imgData);
-    else map.addImage(id, imgData, { pixelRatio: 2 });
+    else map.addImage(id, imgData, { pixelRatio: 3 });
   }
 
   // Register Minecraft pixel-art POI sprites (steak, cafe, monument, rail, etc.)
@@ -499,40 +520,53 @@ export function buildMapStyle(
     },
   ];
 
-  // --- BUILDINGS (2D footprints + contact shadow; modular 3D voxels injected in MapCanvas) ---
+  // --- BUILDINGS (Clean color-coded LOD footprints at far zoom; crisp modular 3D/2D voxels at close zoom) ---
+  const bldgLowColor: any = theme.isDark
+    ? [
+        'case',
+        ['>', ['coalesce', ['get', 'render_height'], 10], 80],
+        '#6e8fa8',
+        ['>', ['coalesce', ['get', 'render_height'], 10], 22],
+        '#4c5563',
+        ['>', ['coalesce', ['get', 'render_height'], 10], 13],
+        '#443934',
+        '#3a312c',
+      ]
+    : [
+        'case',
+        ['>', ['coalesce', ['get', 'render_height'], 10], 80],
+        '#cbd9e6',
+        ['>', ['coalesce', ['get', 'render_height'], 10], 22],
+        '#b8bec4',
+        ['>', ['coalesce', ['get', 'render_height'], 10], 13],
+        '#c7a690',
+        '#b58d72',
+      ];
+
   if (is3D) {
-    // Low-zoom (z12.5 - 14.0): crisp windowless roof textures
+    // Low-zoom (z12.0 - 14.6): crisp solid-color footprints (no giant stretched textures!)
     layers.push({
       id: 'building-2d-low',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'building',
-      minzoom: 12.5,
-      maxzoom: 14.0,
+      minzoom: 12.0,
+      maxzoom: 14.8,
       paint: {
-        'fill-pattern': [
-          'case',
-          ['>', ['coalesce', ['get', 'render_height'], 10], 80],
-          texId('roofQuartz'),
-          ['>', ['coalesce', ['get', 'render_height'], 10], 22],
-          texId('roofConcrete'),
-          ['>', ['coalesce', ['get', 'render_height'], 10], 13],
-          texId('roofStone'),
-          texId('roofWood'),
-        ],
-        'fill-opacity': 0.9,
+        'fill-color': bldgLowColor,
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12.0, 0.72, 14.0, 0.85, 14.7, 0.25],
       },
     });
-    // High-zoom (z >= 14.0): subtle ground contact shadow keeps building tiles loaded for querySourceFeatures
+    // High-zoom (z >= 13.8): subtle contact shadow keeps building tiles loaded for querySourceFeatures
     layers.push({
       id: 'building-2d-shadow',
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'building',
-      minzoom: 14.0,
+      minzoom: 13.8,
       paint: {
         'fill-color': '#141210',
-        'fill-opacity': 0.24,
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.8, 0.08, 15.0, 0.2],
       },
     });
   } else {
@@ -542,11 +576,11 @@ export function buildMapStyle(
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'building',
-        minzoom: 13,
+        minzoom: 12.5,
         paint: {
           'line-color': p.roadCasing,
-          'line-width': 1,
-          'line-opacity': 0.35,
+          'line-width': 0.8,
+          'line-opacity': 0.32,
         },
       },
       {
@@ -554,20 +588,11 @@ export function buildMapStyle(
         type: 'fill',
         source: 'openmaptiles',
         'source-layer': 'building',
-        minzoom: 13,
-        maxzoom: 13.8,
+        minzoom: 12.5,
+        maxzoom: 14.4,
         paint: {
-          'fill-pattern': [
-            'case',
-            ['>', ['coalesce', ['get', 'render_height'], 10], 80],
-            texId('roofQuartz'),
-            ['>', ['coalesce', ['get', 'render_height'], 10], 22],
-            texId('roofConcrete'),
-            ['>', ['coalesce', ['get', 'render_height'], 10], 13],
-            texId('roofStone'),
-            texId('roofTerracotta'),
-          ],
-          'fill-opacity': 0.92,
+          'fill-color': bldgLowColor,
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0.75, 14.0, 0.88, 14.3, 0.35],
         },
       },
     );

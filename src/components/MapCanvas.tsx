@@ -168,16 +168,18 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
       ? 'place-neighbourhood-label'
       : undefined;
 
+  const MODULAR_MIN_ZOOM = 14.2;
+
   if (!map.getLayer('craft-modular-2d-shadow')) {
     map.addLayer(
       {
         id: 'craft-modular-2d-shadow',
         type: 'fill',
         source: SRC_MODULAR_2D,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'fill-color': '#141210',
-          'fill-opacity': 0.16,
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.06, 15.0, 0.16],
           'fill-translate': [2, 2],
         },
       },
@@ -190,10 +192,10 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-2d-fill',
         type: 'fill',
         source: SRC_MODULAR_2D,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'fill-pattern': ['get', 'tex'],
-          'fill-opacity': 1,
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.4, 14.8, 1],
         },
       },
       beforeBuildingsLabel,
@@ -205,16 +207,36 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-2d-outline',
         type: 'line',
         source: SRC_MODULAR_2D,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'line-color': '#1a1816',
-          'line-width': 1.5,
-          'line-opacity': 0.85,
+          'line-width': 1.2,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.25, 14.8, 0.8],
         },
       },
       beforeBuildingsLabel,
     );
   }
+
+  // Smoothly grow buildings from ground between z14.2 and z15.2 (zero sudden pop-in!)
+  const lodBaseExpr: any = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    14.2,
+    0,
+    15.2,
+    ['get', 'base'],
+  ];
+  const lodHeightExpr: any = [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    14.2,
+    0,
+    15.2,
+    ['get', 'height'],
+  ];
 
   if (!map.getLayer('craft-modular-walls')) {
     map.addLayer(
@@ -222,11 +244,11 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-walls',
         type: 'fill-extrusion',
         source: SRC_MODULAR_WALLS,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'fill-extrusion-pattern': ['get', 'tex'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-base': lodBaseExpr,
+          'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': 1,
           'fill-extrusion-vertical-gradient': true,
         },
@@ -240,11 +262,11 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-roofs',
         type: 'fill-extrusion',
         source: SRC_MODULAR_ROOFS,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'fill-extrusion-pattern': ['get', 'tex'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-base': lodBaseExpr,
+          'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': 1,
           'fill-extrusion-vertical-gradient': false,
         },
@@ -260,16 +282,16 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-walls-ghost',
         type: 'fill-extrusion',
         source: SRC_MODULAR_WALLS_GHOST,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'fill-extrusion-pattern': ['get', 'tex'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-base': lodBaseExpr,
+          'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': [
             'interpolate',
             ['linear'],
             ['zoom'],
-            14.0,
+            14.2,
             0.34,
             16.0,
             0.24,
@@ -288,16 +310,16 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         id: 'craft-modular-roofs-ghost',
         type: 'fill-extrusion',
         source: SRC_MODULAR_ROOFS_GHOST,
-        minzoom: 13.8,
+        minzoom: MODULAR_MIN_ZOOM,
         paint: {
           'fill-extrusion-pattern': ['get', 'tex'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-base': lodBaseExpr,
+          'fill-extrusion-height': lodHeightExpr,
           'fill-extrusion-opacity': [
             'interpolate',
             ['linear'],
             ['zoom'],
-            14.0,
+            14.2,
             0.34,
             16.0,
             0.24,
@@ -493,7 +515,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!wallsSrc || !roofsSrc || !ghostWallsSrc || !ghostRoofsSrc) return;
 
       const s = latestRef.current;
-      if (!s.is3D || map.getZoom() < 13.8) {
+      if (!s.is3D || map.getZoom() < 14.2) {
         if (force || lastOcclusionSigRef.current !== 'empty-2d') {
           lastOcclusionSigRef.current = 'empty-2d';
           wallsSrc.setData(emptyFC());
@@ -699,7 +721,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const flatSrc = map.getSource(SRC_MODULAR_2D) as maplibregl.GeoJSONSource | undefined;
         if (!wallsSrc || !roofsSrc || !ghostWallsSrc || !ghostRoofsSrc || !flatSrc) return;
 
-        if (map.getZoom() < 13.8) {
+        if (map.getZoom() < 14.2) {
           buildingGroupsRef.current = [];
           lastOcclusionSigRef.current = 'empty-zoom';
           wallsSrc.setData(emptyFC());
@@ -754,7 +776,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         if (
           e.sourceId === 'openmaptiles' &&
           e.isSourceLoaded &&
-          map.getZoom() >= 13.8
+          map.getZoom() >= 14.2
         ) {
           scheduleModularRebuild(180);
         }
@@ -762,7 +784,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
 
       map.on('moveend', () => scheduleModularRebuild(80));
       map.on('idle', () => {
-        if (map.getZoom() >= 13.8) {
+        if (map.getZoom() >= 14.2) {
           if (latestRef.current.is3D) {
             if (buildingGroupsRef.current.length === 0) {
               rebuildModularBuildings();
