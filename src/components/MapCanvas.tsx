@@ -222,6 +222,7 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
     );
   }
 
+  // Authentic Minecraft Filled Map item 2D mode: flat official MapColor blocks, zero soft shadows or outlines
   if (!map.getLayer('craft-modular-2d-shadow')) {
     map.addLayer(
       {
@@ -230,9 +231,8 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-color': '#141210',
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.06, 15.0, 0.16],
-          'fill-translate': [2, 2],
+          'fill-color': '#000000',
+          'fill-opacity': 0,
         },
       },
       beforeBuildingsLabel,
@@ -246,8 +246,28 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'fill-pattern': ['get', 'tex'],
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.4, 14.8, 1],
+          // Exact Minecraft Java Edition MapColor hex values per roof/material
+          'fill-color': [
+            'match',
+            ['get', 'tex'],
+            'craft_villageRoofOak', '#8f7748',
+            'craft_roofWood', '#8f7748',
+            'craft_villageRoofSpruce', '#664c33',
+            'craft_villageRoofHay', '#d8b838',
+            'craft_villageRoofSand', '#f7e9a3',
+            'craft_villageRoofSnow', '#ffffff',
+            'craft_villageRoofCobble', '#707070',
+            'craft_roofStone', '#707070',
+            'craft_roofConcrete', '#999999',
+            'craft_roofQuartz', '#e6e2d8',
+            'craft_roofTerracotta', '#993333',
+            'craft_roofGiwa', '#4c4c4c',
+            'craft_roofCopper', '#4c9980',
+            'craft_roofHospital', '#f0f0f0',
+            'craft_roofMetal', '#7f7f7f',
+            '#707070',
+          ],
+          'fill-opacity': 1,
         },
       },
       beforeBuildingsLabel,
@@ -261,9 +281,9 @@ function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
         source: SRC_MODULAR_2D,
         minzoom: MODULAR_MIN_ZOOM,
         paint: {
-          'line-color': '#1a1816',
-          'line-width': 1.2,
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.2, 0.25, 14.8, 0.8],
+          'line-color': '#525252',
+          'line-width': 0.8,
+          'line-opacity': 0.25,
         },
       },
       beforeBuildingsLabel,
@@ -1387,7 +1407,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
     return (
       <div
         ref={containerRef}
-        className="map-container"
+        className={`map-container ${!is3D ? 'map-2d-pixel' : ''}`}
         aria-label={TRANSLATIONS[locale].mapAria}
       />
     );
