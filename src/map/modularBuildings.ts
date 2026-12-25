@@ -537,66 +537,264 @@ export function buildModularBuildingGeoJSON(
       const isChurch = purpose === 'worship' || purpose === 'skyscraper';
 
       if (buildingStyle === 'village-models') {
-        // Build discrete axis-aligned Minecraft Village structure model scaled cleanly to the lot
-        const makeRect = (cx: number, cy: number, wM: number, hM: number): [number, number][] => {
-          const hw = wM * 0.5;
-          const hh = hM * 0.5;
+        // Snap orientation to 90° grid (N/E/S/W) based on real building orientation + hash
+        const rotIdx = ((Math.round(m.theta / (Math.PI / 2)) % 4) + 4) % 4;
+        const swapAxes = rotIdx === 1 || rotIdx === 3;
+        const flipSign = rotIdx === 2 || rotIdx === 3 ? -1 : 1;
+
+        // Local-space (u, v in meters relative to lot center) axis-aligned box helper
+        const box = (u0: number, v0: number, wU: number, hV: number): [number, number][] => {
+          const cu = u0 * flipSign;
+          const cv = v0 * flipSign;
+          const lx = swapAxes ? cv : cu;
+          const ly = swapAxes ? cu : cv;
+          const hw = (swapAxes ? hV : wU) * 0.5;
+          const hh = (swapAxes ? wU : hV) * 0.5;
           return [
-            [cx - hw / m.mPerDegLng, cy - hh / M_PER_DEG_LAT],
-            [cx + hw / m.mPerDegLng, cy - hh / M_PER_DEG_LAT],
-            [cx + hw / m.mPerDegLng, cy + hh / M_PER_DEG_LAT],
-            [cx - hw / m.mPerDegLng, cy + hh / M_PER_DEG_LAT],
-            [cx - hw / m.mPerDegLng, cy - hh / M_PER_DEG_LAT],
+            [m.cx + (lx - hw) / m.mPerDegLng, m.cy + (ly - hh) / M_PER_DEG_LAT],
+            [m.cx + (lx + hw) / m.mPerDegLng, m.cy + (ly - hh) / M_PER_DEG_LAT],
+            [m.cx + (lx + hw) / m.mPerDegLng, m.cy + (ly + hh) / M_PER_DEG_LAT],
+            [m.cx + (lx - hw) / m.mPerDegLng, m.cy + (ly + hh) / M_PER_DEG_LAT],
+            [m.cx + (lx - hw) / m.mPerDegLng, m.cy + (ly - hh) / M_PER_DEG_LAT],
           ];
         };
 
-        const lotSide = Math.max(4.8, Math.min(isChurch ? 13 : 11.5, Math.min(m.widthM, m.lengthM) * 0.86));
-        const rectW = isChurch ? lotSide * 0.82 : lotSide;
-        const rectH = isChurch ? lotSide * 1.08 : Math.min(lotSide * 1.22, 13.5);
-        const bodyRing = makeRect(m.cx, m.cy, rectW, rectH);
+        const addGableRoof = (
+          cu: number,
+          cv: number,
+          wU: number,
+          hV: number,
+          zBase: number,
+          roofTex: keyof TextureMap,
+          ridgeAlongV = true,
+          tiers = 4,
+        ) => {
+          if (biome === 'desert_mena') {
+            // Authentic Desert Village flat sandstone roof + 4 corner parapet merlons
+            pushPoly(roofs, box(cu, cv, wU + 0.5, hV + 0.5), 'villageRoofSand', zBase, zBase + 0.9);
+            const pu = wU * 0.44;
+            const pv = hV * 0.44;
+            for (const su of [-1, 1]) {
+              for (const sv of [-1, 1]) {
+                pushPoly(roofs, box(cu + su * pu, cv + sv * pv, 1.1, 1.1), 'villageWallSand', zBase + 0.9, zBase + 1.85);
+              }
+            }
+            return;
+          }
+          const stepH = 0.85;
+          for (let t = 0; t < tiers; t++) {
+            const frac = 1 - t / (tiers + 0.35);
+            const tw = ridgeAlongV ? Math.max(1.2, (wU + 1.3) * frac) : wU + 1.2 - t * 0.25;
+            const th = ridgeAlongV ? hV + 1.2 - t * 0.25 : Math.max(1.2, (hV + 1.3) * frac);
+            pushPoly(roofs, box(cu, cv, tw, th), roofTex, zBase + t * stepH, zBase + (t + 1) * stepH);
+          }
+        };
 
-        if (!is3D) {
-          pushFlat(flat2D, makeRect(m.cx, m.cy, rectW + 1.0, rectH + 1.0), villageRoof, purpose);
+        const addCornerPillars = (cu: number, cv: number, wU: number, hV: number, z0: number, z1: number) => {
+          const pillarTex: keyof TextureMap = biome === 'desert_mena' ? 'villageWallSand' : 'roofWood';
+          const pu = wU * 0.5;
+          const pv = hV * 0.5;
+          for (const su of [-1, 1]) {
+            for (const sv of [-1, 1]) {
+              pushPoly(walls, box(cu + su * pu, cv + sv * pv, 0.85, 0.85), pillarTex, z0, z1);
+            }
+          }
+        };
+
+        // Choose among 7 authentic Minecraft 1.14+ Village building archetypes
+        type VillageModelKind =
+          | 'church'
+          | 'blacksmith'
+          | 'library'
+          | 'l_house'
+          | 'market_house'
+          | 'farm_barn'
+          | 'small_cottage';
+
+        let kind: VillageModelKind;
+        if (isChurch) {
+          kind = 'church';
+        } else if (purpose === 'industrial') {
+          kind = 'blacksmith';
+        } else if (purpose === 'school' || purpose === 'hospital' || purpose === 'office') {
+          kind = hHash < 0.65 ? 'library' : 'l_house';
+        } else if (purpose === 'commercial') {
+          kind = hHash < 0.55 ? 'market_house' : hHash < 0.82 ? 'blacksmith' : 'l_house';
+        } else {
+          // Residential / general lots: rich mix of Minecraft Village house types
+          if (hHash < 0.28) kind = 'small_cottage';
+          else if (hHash < 0.52) kind = 'l_house';
+          else if (hHash < 0.70) kind = 'library';
+          else if (hHash < 0.84) kind = 'market_house';
+          else if (hHash < 0.94) kind = 'farm_barn';
+          else kind = 'blacksmith';
+        }
+
+        const maxSpan = Math.max(5.0, Math.min(13.5, Math.min(m.widthM, m.lengthM) * 0.88));
+        const cobbleTex: keyof TextureMap = biome === 'desert_mena' ? 'villageWallSand' : 'villageWallCobble';
+        const cobbleRoof: keyof TextureMap = biome === 'desert_mena' ? 'villageRoofSand' : 'villageRoofCobble';
+
+        // 1. CHURCH / TEMPLE (plains_temple): Nave + tall battlemented bell tower with 4 merlons
+        if (kind === 'church') {
+          const w = Math.min(8.5, maxSpan * 0.78);
+          const l = Math.min(12.0, maxSpan * 1.05);
+          if (!is3D) {
+            pushFlat(flat2D, box(0, 0, w + 0.8, l + 0.8), cobbleRoof, purpose);
+            return;
+          }
+          const naveH = 7.2;
+          pushPoly(walls, box(0, 0, w, l), cobbleTex, baseTop, baseTop + naveH);
+          pushPoly(roofs, box(0, 0, w + 0.7, l + 0.7), cobbleRoof, baseTop + naveH, baseTop + naveH + 1.0);
+          // Front entrance porch
+          pushPoly(walls, box(0, l * 0.5 + 1.0, w * 0.52, 2.0), cobbleTex, baseTop, baseTop + 4.0);
+          pushPoly(roofs, box(0, l * 0.5 + 1.0, w * 0.62, 2.4), cobbleRoof, baseTop + 4.0, baseTop + 4.8);
+          // Tall rear bell tower + 4 corner battlements (merlons)
+          const tw = Math.max(3.8, w * 0.68);
+          const tv = -l * 0.22;
+          const towerTop = baseTop + naveH + 7.5;
+          pushPoly(walls, box(0, tv, tw, tw), cobbleTex, baseTop + naveH + 1.0, towerTop);
+          pushPoly(roofs, box(0, tv, tw + 0.7, tw + 0.7), cobbleRoof, towerTop, towerTop + 0.9);
+          for (const su of [-1, 1]) {
+            for (const sv of [-1, 1]) {
+              pushPoly(
+                roofs,
+                box(su * tw * 0.42, tv + sv * tw * 0.42, 1.15, 1.15),
+                cobbleTex,
+                towerTop + 0.9,
+                towerTop + 2.1,
+              );
+            }
+          }
           return;
         }
 
-        const baseH = 1.2;
-        const wallH = isChurch ? 9.5 : purpose === 'school' ? 6.8 : purpose === 'industrial' ? 4.8 : 5.2;
-
-        // Cobblestone foundation + main plank/terracotta walls
-        pushPoly(walls, bodyRing, 'villageWallCobble', baseTop, baseTop + baseH);
-        pushPoly(walls, bodyRing, wallKey, baseTop + baseH, baseTop + baseH + wallH);
-
-        // 4 Corner oak log pillars (authentic Minecraft cottage silhouette)
-        if (!isChurch && rectW >= 5.5) {
-          const px = (rectW * 0.5) / m.mPerDegLng;
-          const py = (rectH * 0.5) / M_PER_DEG_LAT;
-          for (const sx of [-1, 1]) {
-            for (const sy of [-1, 1]) {
-              const pillar = makeRect(m.cx + sx * px, m.cy + sy * py, 0.9, 0.9);
-              pushPoly(walls, pillar, 'roofWood', baseTop, baseTop + baseH + wallH + 0.2);
-            }
+        // 2. BLACKSMITH / WEAPONSMITH (plains_weaponsmith): Workshop + open forge patio + chimney
+        if (kind === 'blacksmith') {
+          const totalW = Math.min(11.5, maxSpan * 1.02);
+          const depth = Math.min(7.5, maxSpan * 0.72);
+          if (!is3D) {
+            pushFlat(flat2D, box(-totalW * 0.22, 0, totalW * 0.56, depth + 0.8), cobbleRoof, purpose);
+            pushFlat(flat2D, box(totalW * 0.28, 0, totalW * 0.44, depth + 0.4), 'roofStone', purpose);
+            return;
           }
+          const shopW = totalW * 0.54;
+          const shopU = -totalW * 0.23;
+          const patioW = totalW * 0.46;
+          const patioU = totalW * 0.27;
+          // Cobblestone foundation across both halves
+          pushPoly(walls, box(0, 0, totalW, depth), cobbleTex, baseTop, baseTop + 1.1);
+          // Enclosed workshop room
+          pushPoly(walls, box(shopU, 0, shopW, depth), wallKey, baseTop + 1.1, baseTop + 5.2);
+          addCornerPillars(shopU, 0, shopW, depth, baseTop, baseTop + 5.4);
+          // Flat stone-slab roof with raised cobblestone rim (authentic Minecraft Blacksmith!)
+          pushPoly(roofs, box(0, 0, totalW + 0.8, depth + 0.8), cobbleRoof, baseTop + 5.2, baseTop + 6.1);
+          // Open forge patio posts & furnace hearth
+          pushPoly(walls, box(patioU + patioW * 0.42, depth * 0.42, 0.85, 0.85), 'roofWood', baseTop + 1.1, baseTop + 5.2);
+          pushPoly(walls, box(patioU + patioW * 0.42, -depth * 0.42, 0.85, 0.85), 'roofWood', baseTop + 1.1, baseTop + 5.2);
+          // Tall cobblestone forge chimney
+          pushPoly(walls, box(patioU - patioW * 0.1, -depth * 0.2, 2.0, 2.0), cobbleTex, baseTop + 1.1, baseTop + 9.2);
+          pushPoly(roofs, box(patioU - patioW * 0.1, -depth * 0.2, 2.4, 2.4), 'roofStone', baseTop + 9.2, baseTop + 9.9);
+          return;
         }
 
-        // Pitched stepped Minecraft stair roof (3 tiers with overhanging eaves)
-        const roofBase = baseTop + baseH + wallH;
-        if (isChurch) {
-          pushPoly(roofs, makeRect(m.cx, m.cy, rectW + 0.8, rectH + 0.8), 'villageRoofCobble', roofBase, roofBase + 1.1);
-          const towerW = Math.max(3.6, rectW * 0.56);
-          const towerRing = makeRect(m.cx, m.cy - (rectH * 0.16) / M_PER_DEG_LAT, towerW, towerW);
-          pushPoly(walls, towerRing, 'villageWallCobble', roofBase + 1.1, roofBase + 7.2);
-          pushPoly(roofs, makeRect(m.cx, m.cy - (rectH * 0.16) / M_PER_DEG_LAT, towerW + 0.6, towerW + 0.6), 'villageRoofCobble', roofBase + 7.2, roofBase + 8.4);
-        } else {
-          pushPoly(roofs, makeRect(m.cx, m.cy, rectW + 1.2, rectH + 1.2), villageRoof, roofBase, roofBase + 1.0);
-          pushPoly(roofs, makeRect(m.cx, m.cy, rectW * 0.72, rectH + 0.8), villageRoof, roofBase + 1.0, roofBase + 2.05);
-          pushPoly(roofs, makeRect(m.cx, m.cy, Math.max(1.4, rectW * 0.36), rectH + 0.6), villageRoof, roofBase + 2.05, roofBase + 3.0);
-          // Blacksmith chimney
-          if (purpose === 'industrial') {
-            const chim = makeRect(m.cx + (rectW * 0.28) / m.mPerDegLng, m.cy, 1.3, 1.3);
-            pushPoly(walls, chim, 'villageWallCobble', roofBase + 1.0, roofBase + 4.4);
+        // 3. LIBRARY / 2-STORY MANOR (plains_library): 2 stories, overhanging upper floor, steep gable
+        if (kind === 'library') {
+          const w = Math.min(8.6, maxSpan * 0.86);
+          const l = Math.min(10.5, maxSpan * 0.98);
+          if (!is3D) {
+            pushFlat(flat2D, box(0, 0, w + 1.4, l + 1.2), villageRoof, purpose);
+            return;
           }
+          // Ground floor (cobblestone + plank)
+          pushPoly(walls, box(0, 0, w * 0.92, l * 0.92), cobbleTex, baseTop, baseTop + 3.4);
+          // Overhanging 2nd floor (classic medieval Minecraft village 2-story silhouette)
+          pushPoly(walls, box(0, 0, w, l), wallKey, baseTop + 3.4, baseTop + 7.4);
+          addCornerPillars(0, 0, w, l, baseTop, baseTop + 7.6);
+          addGableRoof(0, 0, w, l, baseTop + 7.4, villageRoof, true, 4);
+          return;
         }
+
+        // 4. L-SHAPED MEDIUM HOUSE (plains_medium_house): Two intersecting wings + dual gable roofs
+        if (kind === 'l_house') {
+          const w = Math.min(9.5, maxSpan * 0.92);
+          const l = Math.min(10.2, maxSpan * 0.96);
+          const wingW = w * 0.56;
+          const sideL = l * 0.54;
+          if (!is3D) {
+            pushFlat(flat2D, box(-w * 0.22, 0, wingW + 0.9, l + 0.9), villageRoof, purpose);
+            pushFlat(flat2D, box(w * 0.20, -l * 0.23, w * 0.56 + 0.8, sideL + 0.9), villageRoof, purpose);
+            return;
+          }
+          const h1 = 4.9;
+          // Main vertical wing
+          pushPoly(walls, box(-w * 0.22, 0, wingW, l), cobbleTex, baseTop, baseTop + 1.1);
+          pushPoly(walls, box(-w * 0.22, 0, wingW, l), wallKey, baseTop + 1.1, baseTop + 1.1 + h1);
+          addCornerPillars(-w * 0.22, 0, wingW, l, baseTop, baseTop + 1.2 + h1);
+          addGableRoof(-w * 0.22, 0, wingW, l, baseTop + 1.1 + h1, villageRoof, true, 3);
+          // Perpendicular side wing
+          pushPoly(walls, box(w * 0.20, -l * 0.23, w * 0.56, sideL), cobbleTex, baseTop, baseTop + 1.1);
+          pushPoly(walls, box(w * 0.20, -l * 0.23, w * 0.56, sideL), wallKey, baseTop + 1.1, baseTop + 1.1 + h1 * 0.92);
+          addGableRoof(w * 0.20, -l * 0.23, w * 0.56, sideL, baseTop + 1.1 + h1 * 0.92, villageRoof, false, 3);
+          return;
+        }
+
+        // 5. MARKET / BUTCHER / SHEPHERD SHOP: Cottage + striped wool/hay awning stall
+        if (kind === 'market_house') {
+          const w = Math.min(7.8, maxSpan * 0.78);
+          const l = Math.min(8.2, maxSpan * 0.82);
+          const stallW = Math.max(2.6, w * 0.44);
+          if (!is3D) {
+            pushFlat(flat2D, box(-stallW * 0.35, 0, w + 0.8, l + 0.8), villageRoof, purpose);
+            pushFlat(flat2D, box(w * 0.5 + stallW * 0.15, 0, stallW, l * 0.75), 'villageRoofHay', purpose);
+            return;
+          }
+          const h1 = 4.6;
+          const cu = -stallW * 0.35;
+          pushPoly(walls, box(cu, 0, w, l), cobbleTex, baseTop, baseTop + 1.1);
+          pushPoly(walls, box(cu, 0, w, l), wallKey, baseTop + 1.1, baseTop + 1.1 + h1);
+          addCornerPillars(cu, 0, w, l, baseTop, baseTop + 1.2 + h1);
+          addGableRoof(cu, 0, w, l, baseTop + 1.1 + h1, villageRoof, true, 3);
+          // Attached market stall awning + wooden counter
+          const su = cu + w * 0.5 + stallW * 0.5;
+          pushPoly(walls, box(su, 0, stallW * 0.7, l * 0.68), 'roofWood', baseTop, baseTop + 1.2);
+          pushPoly(walls, box(su + stallW * 0.35, l * 0.32, 0.65, 0.65), 'roofWood', baseTop, baseTop + 3.4);
+          pushPoly(walls, box(su + stallW * 0.35, -l * 0.32, 0.65, 0.65), 'roofWood', baseTop, baseTop + 3.4);
+          pushPoly(roofs, box(su, 0, stallW + 0.4, l * 0.78), 'villageRoofHay', baseTop + 3.4, baseTop + 4.1);
+          return;
+        }
+
+        // 6. FARM BARN / STABLE: Wide low barn + hay bale stack next to it
+        if (kind === 'farm_barn') {
+          const w = Math.min(9.2, maxSpan * 0.88);
+          const l = Math.min(7.6, maxSpan * 0.74);
+          if (!is3D) {
+            pushFlat(flat2D, box(0, 0, w + 1.0, l + 1.0), 'villageRoofHay', purpose);
+            return;
+          }
+          const h1 = 4.1;
+          pushPoly(walls, box(0, 0, w, l), cobbleTex, baseTop, baseTop + 1.0);
+          pushPoly(walls, box(0, 0, w, l), 'villageWallPlains', baseTop + 1.0, baseTop + 1.0 + h1);
+          addCornerPillars(0, 0, w, l, baseTop, baseTop + 1.1 + h1);
+          addGableRoof(0, 0, w, l, baseTop + 1.0 + h1, 'villageRoofHay', false, 3);
+          // Signature Minecraft Village hay bale pile outside the barn
+          pushPoly(roofs, box(w * 0.5 + 1.2, -l * 0.2, 2.0, 2.2), 'villageRoofHay', baseTop, baseTop + 1.8);
+          pushPoly(roofs, box(w * 0.5 + 1.2, -l * 0.2, 1.3, 1.4), 'villageRoofHay', baseTop + 1.8, baseTop + 3.0);
+          return;
+        }
+
+        // 7. SMALL COTTAGE (plains_small_house): Cozy square cottage + corner logs + front porch
+        const side = Math.max(5.0, Math.min(7.4, maxSpan * 0.78));
+        if (!is3D) {
+          pushFlat(flat2D, box(0, 0, side + 1.0, side + 1.0), villageRoof, purpose);
+          return;
+        }
+        const h1 = 4.4;
+        pushPoly(walls, box(0, 0, side, side), cobbleTex, baseTop, baseTop + 1.1);
+        pushPoly(walls, box(0, 0, side, side), wallKey, baseTop + 1.1, baseTop + 1.1 + h1);
+        addCornerPillars(0, 0, side, side, baseTop, baseTop + 1.2 + h1);
+        addGableRoof(0, 0, side, side, baseTop + 1.1 + h1, villageRoof, true, 4);
+        // Tiny front doorway awning overhang
+        pushPoly(roofs, box(0, side * 0.5 + 0.85, side * 0.42, 1.5), villageRoof, baseTop + 3.6, baseTop + 4.3);
         return;
       }
 
