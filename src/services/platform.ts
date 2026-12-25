@@ -15,8 +15,11 @@ export interface GeoPositionUpdate {
   accuracy: number;
 }
 
+export type LocationPermissionState = 'granted' | 'prompt' | 'denied' | 'unavailable';
+
 export interface PlatformBridge {
   readonly kind: 'web' | 'native';
+  queryLocationPermission(): Promise<LocationPermissionState>;
   getCurrentPosition(): Promise<GeoPositionUpdate>;
   watchPosition(
     onUpdate: (pos: GeoPositionUpdate) => void,
@@ -34,6 +37,25 @@ const MAX_RECENTS = 8;
 
 class WebPlatformBridge implements PlatformBridge {
   readonly kind = 'web' as const;
+
+  async queryLocationPermission(): Promise<LocationPermissionState> {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      return 'unavailable';
+    }
+    try {
+      if ('permissions' in navigator && typeof navigator.permissions.query === 'function') {
+        const status = await navigator.permissions.query({
+          name: 'geolocation' as PermissionName,
+        });
+        if (status.state === 'granted' || status.state === 'prompt' || status.state === 'denied') {
+          return status.state;
+        }
+      }
+    } catch {
+      // Some WebViews don't implement permissions.query('geolocation')
+    }
+    return 'prompt';
+  }
 
   getCurrentPosition(): Promise<GeoPositionUpdate> {
     return new Promise((resolve, reject) => {
@@ -55,7 +77,7 @@ class WebPlatformBridge implements PlatformBridge {
         (err) => {
           const message =
             err.code === err.PERMISSION_DENIED
-              ? '위치 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.'
+              ? '위치 권한이 거부되었습니다. 브라우저/앱 설정에서 허용해 주세요.'
               : err.code === err.TIMEOUT
                 ? '위치 확인 시간이 초과되었습니다.'
                 : '현재 위치를 확인할 수 없습니다.';
@@ -63,7 +85,7 @@ class WebPlatformBridge implements PlatformBridge {
         },
         {
           enableHighAccuracy: true,
-          timeout: 8000,
+          timeout: 10000,
           maximumAge: 5000,
         },
       );

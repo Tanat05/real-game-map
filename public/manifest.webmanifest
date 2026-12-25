@@ -1,0 +1,10 @@
+{
+  "name": "CraftNavi — 3D Game Map & Navigation",
+  "short_name": "CraftNavi",
+  "description": "Minecraft-style 3D/2D world map & turn-by-turn navigation with CarPlay mode",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#03c75a",
+  "orientation": "any"
+}

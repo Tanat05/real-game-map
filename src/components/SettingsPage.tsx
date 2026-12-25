@@ -1,0 +1,342 @@
+import type { GameThemePack, ThemeId } from '../types/map';
+import type { LocationPermissionState } from '../services/platform';
+import { LOCALE_OPTIONS, TRANSLATIONS, type Locale } from '../i18n/translations';
+import { ThemeSwatchIcon } from './PixelIcons';
+
+interface SettingsPageProps {
+  open: boolean;
+  themes: GameThemePack[];
+  activeThemeId: ThemeId;
+  is3D: boolean;
+  locale: Locale;
+  voiceEnabled: boolean;
+  carPlayMode: boolean;
+  gpsPermission: LocationPermissionState;
+  onClose: () => void;
+  onSelectTheme: (id: ThemeId) => void;
+  onSetIs3D: (is3D: boolean) => void;
+  onChangeLocale: (locale: Locale) => void;
+  onToggleVoice: () => void;
+  onToggleCarPlay: () => void;
+  onRequestGps: () => void;
+}
+
+const SETTINGS_COPY: Record<
+  Locale,
+  {
+    title: string;
+    subtitle: string;
+    close: string;
+    sectionTheme: string;
+    sectionDisplay: string;
+    viewModeLabel: string;
+    viewModeDesc: string;
+    languageLabel: string;
+    voiceLabel: string;
+    voiceDesc: string;
+    on: string;
+    off: string;
+    carPlayLabel: string;
+    carPlayDesc: string;
+    carPlayOpen: string;
+    carPlayClose: string;
+    sectionGps: string;
+    gpsLabel: string;
+    gpsRequestBtn: string;
+    gpsStatus: Record<LocationPermissionState, string>;
+  }
+> = {
+  ko: {
+    title: '설정',
+    subtitle: '지도 테마, 보기 모드, 언어 및 GPS 권한을 관리합니다',
+    close: '닫기',
+    sectionTheme: '지도 테마',
+    sectionDisplay: '보기 및 안내',
+    viewModeLabel: '지도 시점',
+    viewModeDesc: '3D 복셀 건물뷰 또는 2D 탑뷰 지붕 지도',
+    languageLabel: '언어',
+    voiceLabel: '음성 안내 (TTS)',
+    voiceDesc: '회전 및 도착 시 음성으로 안내합니다',
+    on: '켜기',
+    off: '끄기',
+    carPlayLabel: '카플레이 / 차량 모드',
+    carPlayDesc: '큰 글씨와 좌측 독이 있는 가로형 주행 HUD',
+    carPlayOpen: '켜기',
+    carPlayClose: '끄기',
+    sectionGps: '위치 권한 (GPS)',
+    gpsLabel: '현재 권한 상태',
+    gpsRequestBtn: '권한 요청',
+    gpsStatus: {
+      granted: '허용됨',
+      prompt: '요청 필요',
+      denied: '거부됨',
+      unavailable: '미지원',
+    },
+  },
+  en: {
+    title: 'Settings',
+    subtitle: 'Manage map theme, display mode, language, and GPS permissions',
+    close: 'Close',
+    sectionTheme: 'Map Theme',
+    sectionDisplay: 'Display & Guidance',
+    viewModeLabel: 'Map View',
+    viewModeDesc: '3D voxel buildings or 2D top-down roof map',
+    languageLabel: 'Language',
+    voiceLabel: 'Voice Guidance (TTS)',
+    voiceDesc: 'Spoken turn-by-turn directions',
+    on: 'On',
+    off: 'Off',
+    carPlayLabel: 'CarPlay / Vehicle Mode',
+    carPlayDesc: 'Large-text widescreen driving HUD with dock',
+    carPlayOpen: 'Enter',
+    carPlayClose: 'Exit',
+    sectionGps: 'Location (GPS)',
+    gpsLabel: 'Permission status',
+    gpsRequestBtn: 'Request GPS',
+    gpsStatus: {
+      granted: 'Granted',
+      prompt: 'Not requested',
+      denied: 'Denied',
+      unavailable: 'Unavailable',
+    },
+  },
+  ja: {
+    title: '設定',
+    subtitle: '地図テーマ・表示モード・言語・GPS権限を管理します',
+    close: '閉じる',
+    sectionTheme: '地図テーマ',
+    sectionDisplay: '表示と案内',
+    viewModeLabel: '地図の視点',
+    viewModeDesc: '3Dボクセル建築または2D屋根マップ',
+    languageLabel: '言語',
+    voiceLabel: '音声案内 (TTS)',
+    voiceDesc: '右左折や到着時に音声で案内します',
+    on: 'オン',
+    off: 'オフ',
+    carPlayLabel: 'CarPlay / 車載モード',
+    carPlayDesc: '大きな文字と左ドック付きの横画面ナビHUD',
+    carPlayOpen: '開始',
+    carPlayClose: '終了',
+    sectionGps: '位置情報権限 (GPS)',
+    gpsLabel: '現在の状態',
+    gpsRequestBtn: '権限をリクエスト',
+    gpsStatus: {
+      granted: '許可済み',
+      prompt: '未設定',
+      denied: '拒否済み',
+      unavailable: '非対応',
+    },
+  },
+  zh: {
+    title: '设置',
+    subtitle: '管理地图主题、显示模式、语言与 GPS 定位权限',
+    close: '关闭',
+    sectionTheme: '地图主题',
+    sectionDisplay: '显示与导航',
+    viewModeLabel: '地图视角',
+    viewModeDesc: '3D 体素建筑或 2D 俯视屋顶地图',
+    languageLabel: '语言',
+    voiceLabel: '语音播报 (TTS)',
+    voiceDesc: '转弯和到达时进行语音提示',
+    on: '开启',
+    off: '关闭',
+    carPlayLabel: 'CarPlay / 车载模式',
+    carPlayDesc: '大字体横屏驾驶 HUD 与左侧快捷栏',
+    carPlayOpen: '进入',
+    carPlayClose: '退出',
+    sectionGps: '定位权限 (GPS)',
+    gpsLabel: '当前状态',
+    gpsRequestBtn: '请求定位',
+    gpsStatus: {
+      granted: '已允许',
+      prompt: '待授权',
+      denied: '已拒绝',
+      unavailable: '不支持',
+    },
+  },
+};
+
+export function SettingsPage({
+  open,
+  themes,
+  activeThemeId,
+  is3D,
+  locale,
+  voiceEnabled,
+  carPlayMode,
+  gpsPermission,
+  onClose,
+  onSelectTheme,
+  onSetIs3D,
+  onChangeLocale,
+  onToggleVoice,
+  onToggleCarPlay,
+  onRequestGps,
+}: SettingsPageProps) {
+  if (!open) return null;
+
+  const t = TRANSLATIONS[locale];
+  const s = SETTINGS_COPY[locale];
+
+  return (
+    <div
+      className="settings-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={s.title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="settings-modal">
+        <header className="settings-header">
+          <div>
+            <h2 className="settings-title">{s.title}</h2>
+            <p className="settings-subtitle">{s.subtitle}</p>
+          </div>
+          <button
+            id="btn-settings-close"
+            type="button"
+            className="mc-btn"
+            onClick={onClose}
+            style={{ borderRadius: 999, padding: '6px 14px' }}
+          >
+            {s.close}
+          </button>
+        </header>
+
+        <div className="settings-body">
+          {/* Theme Selection Grid */}
+          <section>
+            <h3 className="settings-section-title">{s.sectionTheme}</h3>
+            <div className="theme-grid">
+              {themes.map((th) => {
+                const info = t.themes[th.id];
+                const active = th.id === activeThemeId;
+                return (
+                  <button
+                    key={th.id}
+                    id={`settings-theme-${th.id}`}
+                    type="button"
+                    className={`theme-card ${active ? 'active' : ''}`}
+                    onClick={() => onSelectTheme(th.id)}
+                  >
+                    <ThemeSwatchIcon themeId={th.id} />
+                    <div>
+                      <div className="theme-card-name">{info.name}</div>
+                      <div className="theme-card-desc">{info.description}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Display & Guidance Controls */}
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <h3 className="settings-section-title" style={{ marginBottom: 2 }}>
+              {s.sectionDisplay}
+            </h3>
+
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{s.viewModeLabel}</div>
+                <div className="settings-row-desc">{s.viewModeDesc}</div>
+              </div>
+              <div className="segmented-ctrl">
+                <button
+                  type="button"
+                  className={`seg-btn ${is3D ? 'active' : ''}`}
+                  onClick={() => onSetIs3D(true)}
+                >
+                  3D
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${!is3D ? 'active' : ''}`}
+                  onClick={() => onSetIs3D(false)}
+                >
+                  2D
+                </button>
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-label">{s.languageLabel}</div>
+              <div className="segmented-ctrl">
+                {LOCALE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    id={`settings-lang-${opt.id}`}
+                    type="button"
+                    className={`seg-btn ${locale === opt.id ? 'active' : ''}`}
+                    onClick={() => onChangeLocale(opt.id)}
+                  >
+                    {opt.short}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{s.voiceLabel}</div>
+                <div className="settings-row-desc">{s.voiceDesc}</div>
+              </div>
+              <button
+                type="button"
+                className={`mc-btn ${voiceEnabled ? 'mc-btn-primary' : ''}`}
+                onClick={onToggleVoice}
+                style={{ minWidth: 70 }}
+              >
+                {voiceEnabled ? s.on : s.off}
+              </button>
+            </div>
+
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{s.carPlayLabel}</div>
+                <div className="settings-row-desc">{s.carPlayDesc}</div>
+              </div>
+              <button
+                id="btn-settings-carplay"
+                type="button"
+                className={`mc-btn ${carPlayMode ? 'mc-btn-danger' : 'mc-btn-primary'}`}
+                onClick={() => {
+                  onToggleCarPlay();
+                  onClose();
+                }}
+                style={{ minWidth: 70 }}
+              >
+                {carPlayMode ? s.carPlayClose : s.carPlayOpen}
+              </button>
+            </div>
+          </section>
+
+          {/* GPS Permission Section */}
+          <section>
+            <h3 className="settings-section-title">{s.sectionGps}</h3>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{s.gpsLabel}</div>
+                <div style={{ marginTop: 4 }}>
+                  <span className={`perm-badge ${gpsPermission}`}>
+                    {s.gpsStatus[gpsPermission]}
+                  </span>
+                </div>
+              </div>
+              <button
+                id="btn-settings-request-gps"
+                type="button"
+                className="mc-btn mc-btn-primary"
+                onClick={onRequestGps}
+              >
+                {s.gpsRequestBtn}
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

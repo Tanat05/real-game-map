@@ -37,6 +37,8 @@ interface SearchNavPanelProps {
   onStartGpsNav: () => void;
   onFocusPlace: (place: PlaceResult) => void;
   onFocusStep: (coords: Coordinates, index: number) => void;
+  onOpenSettings: () => void;
+  onEnterCarPlay: () => void;
 }
 
 export function SearchNavPanel({
@@ -60,6 +62,8 @@ export function SearchNavPanel({
   onStartGpsNav,
   onFocusPlace,
   onFocusStep,
+  onOpenSettings,
+  onEnterCarPlay,
 }: SearchNavPanelProps) {
   const t = TRANSLATIONS[locale];
   const travelModes: Array<{ id: TravelMode; label: string }> = [
@@ -168,15 +172,37 @@ export function SearchNavPanel({
             </div>
           )}
         </div>
-        <button
-          id="btn-toggle-panel"
-          type="button"
-          className="mc-btn panel-toggle-btn"
-          onClick={() => setCollapsed((v) => !v)}
-          title={collapsed ? t.expand : t.collapse}
-        >
-          {collapsed ? t.expand : t.collapse}
-        </button>
+        <div className="header-actions">
+          <button
+            id="btn-open-carplay"
+            type="button"
+            className="icon-pill-btn"
+            onClick={onEnterCarPlay}
+            title="CarPlay Mode"
+            aria-label="CarPlay Mode"
+          >
+            🚗
+          </button>
+          <button
+            id="btn-open-settings"
+            type="button"
+            className="icon-pill-btn"
+            onClick={onOpenSettings}
+            title="Settings"
+            aria-label="Settings"
+          >
+            ⚙
+          </button>
+          <button
+            id="btn-toggle-panel"
+            type="button"
+            className="icon-pill-btn"
+            onClick={() => setCollapsed((v) => !v)}
+            title={collapsed ? t.expand : t.collapse}
+          >
+            {collapsed ? t.expand : t.collapse}
+          </button>
+        </div>
       </div>
 
       {!collapsed && (

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapCanvas, type MapCanvasHandle } from './components/MapCanvas';
 import { SearchNavPanel } from './components/SearchNavPanel';
 import { NavigationHud } from './components/NavigationHud';
-import { ThemeHotbar } from './components/ThemeHotbar';
 import { MapControls } from './components/MapControls';
+import { SettingsPage } from './components/SettingsPage';
+import { CarPlayView } from './components/CarPlayView';
 import { getThemeList, getThemePack } from './textures/themePacks';
 import {
   DEFAULT_DESTINATION,
@@ -17,7 +18,11 @@ import {
   TRANSLATIONS,
   type Locale,
 } from './i18n/translations';
-import { platform, pushRecentPlace } from './services/platform';
+import {
+  platform,
+  pushRecentPlace,
+  type LocationPermissionState,
+} from './services/platform';
 import {
   fetchRoute,
   findNearestDistanceAlongRoute,
@@ -66,6 +71,10 @@ export default function App() {
   const [is3D, setIs3D] = useState(true);
   const theme = useMemo(() => getThemePack(themeId), [themeId]);
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [carPlayMode, setCarPlayMode] = useState(false);
+  const [gpsPermission, setGpsPermission] = useState<LocationPermissionState>('prompt');
+
   const [origin, setOrigin] = useState<PlaceResult | null>(() =>
     localizePlace(DEFAULT_ORIGIN, detectInitialLocale()),
   );
@@ -93,11 +102,50 @@ export default function App() {
   const lastSpokenStepRef = useRef(-1);
   const gpsWatchRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const autoPromptedRef = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  // Automatically check & prompt GPS permission on startup so the OS/browser dialog appears
+  useEffect(() => {
+    if (autoPromptedRef.current) return;
+    autoPromptedRef.current = true;
+    let cancelled = false;
+
+    (async () => {
+      const state = await platform.queryLocationPermission();
+      if (cancelled) return;
+      setGpsPermission(state);
+
+      if (state === 'granted' || state === 'prompt') {
+        try {
+          const pos = await platform.getCurrentPosition();
+          if (cancelled) return;
+          setGpsPermission('granted');
+          setLiveNav((prev) =>
+            prev.status === 'idle'
+              ? {
+                  ...prev,
+                  position: pos.coords,
+                  bearing: pos.heading ?? prev.bearing,
+                }
+              : prev,
+          );
+        } catch {
+          if (cancelled) return;
+          const nextState = await platform.queryLocationPermission();
+          setGpsPermission(nextState);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Keep <html lang> and document title synced with active locale
@@ -114,7 +162,7 @@ export default function App() {
     root.style.setProperty('--accent-text', theme.palette.uiAccentText);
   }, [theme]);
 
-  // Keyboard shortcuts 1–5 for Minecraft Hotbar
+  // Keyboard shortcuts 1–5 for quick theme / view switching
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -126,6 +174,7 @@ export default function App() {
       else if (e.key === '3') setThemeId('minecraft-nether');
       else if (e.key === '4') setThemeId('pixel-rpg');
       else if (e.key === '5') setIs3D((v) => !v);
+      else if (e.key === 'Escape') setSettingsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -242,6 +291,7 @@ export default function App() {
 
     try {
       const initial = await platform.getCurrentPosition();
+      setGpsPermission('granted');
       const nearest = findNearestDistanceAlongRoute(
         route.geometry,
         route.cumulativeDistances,
@@ -312,6 +362,8 @@ export default function App() {
         },
       );
     } catch (err: any) {
+      const nextState = await platform.queryLocationPermission();
+      setGpsPermission(nextState);
       showToast(t.toastGpsFallback(err?.message || t.geoUnknown));
     }
   }, [route, stopNavigation, voiceEnabled, showToast, t, locale]);
@@ -399,6 +451,7 @@ export default function App() {
   const handleLocateMe = useCallback(async () => {
     try {
       const pos = await platform.getCurrentPosition();
+      setGpsPermission('granted');
       setLiveNav((prev) => ({
         ...prev,
         position: pos.coords,
@@ -407,6 +460,8 @@ export default function App() {
       mapRef.current?.flyTo(pos.coords, 16.2, is3D ? 55 : 0);
       showToast(t.toastLocated);
     } catch (err: any) {
+      const nextState = await platform.queryLocationPermission();
+      setGpsPermission(nextState);
       showToast(err?.message || t.toastLocateFail);
     }
   }, [is3D, t, showToast]);
@@ -417,7 +472,7 @@ export default function App() {
   const blockZ = Math.round((37.5712 - viewport.lat) * 111000);
 
   return (
-    <main className="app-root">
+    <main className={`app-root ${theme.isDark ? 'dark-ui' : ''}`}>
       <MapCanvas
         ref={mapRef}
         theme={theme}
@@ -446,91 +501,145 @@ export default function App() {
         }}
       />
 
-      <SearchNavPanel
-        origin={origin}
-        destination={destination}
-        mode={mode}
-        route={route}
-        isRouting={isRouting}
-        routeError={routeError}
-        mapCenter={{ lng: viewport.lng, lat: viewport.lat }}
-        recentPlaces={recentPlaces}
-        activeStepIndex={liveNav.currentStepIndex}
-        isNavigating={isNavigating}
-        locale={locale}
-        onChangeOrigin={setOrigin}
-        onChangeDestination={setDestination}
-        onSwapPlaces={handleSwapPlaces}
-        onChangeMode={handleChangeMode}
-        onFindRoute={handleFindRoute}
-        onStartSimulation={handleStartSimulation}
-        onStartGpsNav={handleStartGpsNav}
-        onFocusPlace={(place) => {
-          mapRef.current?.flyTo(place.coords, 16.0);
-        }}
-        onFocusStep={(coords, index) => {
-          setLiveNav((prev) => ({ ...prev, currentStepIndex: index }));
-          mapRef.current?.flyTo(coords, 17.0);
-        }}
-      />
-
-      {isNavigating && route && (
-        <NavigationHud
+      {carPlayMode ? (
+        <CarPlayView
           route={route}
           liveNav={liveNav}
           simSpeed={simSpeed}
           voiceEnabled={voiceEnabled}
+          is3D={is3D}
           locale={locale}
-          onToggleVoice={() => {
-            setVoiceEnabled((v) => {
-              if (v) platform.stopSpeech();
-              return !v;
-            });
-          }}
-          onChangeSpeed={setSimSpeed}
+          onStartSampleRoute={() =>
+            handleFindRoute(
+              localizePlace(DEFAULT_ORIGIN, locale),
+              localizePlace(DEFAULT_DESTINATION, locale),
+              'driving',
+            )
+          }
+          onStartSim={handleStartSimulation}
+          onStartGps={handleStartGpsNav}
           onTogglePause={() => {
             setLiveNav((prev) => ({
               ...prev,
               status: prev.status === 'paused' ? 'simulating' : 'paused',
             }));
           }}
-          onToggleFollow={() => {
-            setLiveNav((prev) => ({ ...prev, followCamera: true }));
+          onChangeSpeed={setSimSpeed}
+          onToggleVoice={() => {
+            setVoiceEnabled((v) => {
+              if (v) platform.stopSpeech();
+              return !v;
+            });
           }}
-          onStop={stopNavigation}
+          onToggle3D={() => setIs3D((v) => !v)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onExitCarPlay={() => setCarPlayMode(false)}
         />
+      ) : (
+        <>
+          <SearchNavPanel
+            origin={origin}
+            destination={destination}
+            mode={mode}
+            route={route}
+            isRouting={isRouting}
+            routeError={routeError}
+            mapCenter={{ lng: viewport.lng, lat: viewport.lat }}
+            recentPlaces={recentPlaces}
+            activeStepIndex={liveNav.currentStepIndex}
+            isNavigating={isNavigating}
+            locale={locale}
+            onChangeOrigin={setOrigin}
+            onChangeDestination={setDestination}
+            onSwapPlaces={handleSwapPlaces}
+            onChangeMode={handleChangeMode}
+            onFindRoute={handleFindRoute}
+            onStartSimulation={handleStartSimulation}
+            onStartGpsNav={handleStartGpsNav}
+            onFocusPlace={(place) => {
+              mapRef.current?.flyTo(place.coords, 16.0);
+            }}
+            onFocusStep={(coords, index) => {
+              setLiveNav((prev) => ({ ...prev, currentStepIndex: index }));
+              mapRef.current?.flyTo(coords, 17.0);
+            }}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onEnterCarPlay={() => setCarPlayMode(true)}
+          />
+
+          {isNavigating && route && (
+            <NavigationHud
+              route={route}
+              liveNav={liveNav}
+              simSpeed={simSpeed}
+              voiceEnabled={voiceEnabled}
+              locale={locale}
+              onToggleVoice={() => {
+                setVoiceEnabled((v) => {
+                  if (v) platform.stopSpeech();
+                  return !v;
+                });
+              }}
+              onChangeSpeed={setSimSpeed}
+              onTogglePause={() => {
+                setLiveNav((prev) => ({
+                  ...prev,
+                  status: prev.status === 'paused' ? 'simulating' : 'paused',
+                }));
+              }}
+              onToggleFollow={() => {
+                setLiveNav((prev) => ({ ...prev, followCamera: true }));
+              }}
+              onStop={stopNavigation}
+            />
+          )}
+
+          <MapControls
+            bearing={viewport.bearing}
+            locale={locale}
+            is3D={is3D}
+            onToggle3D={() => setIs3D((v) => !v)}
+            onChangeLocale={handleChangeLocale}
+            onZoomIn={() => mapRef.current?.zoomIn()}
+            onZoomOut={() => mapRef.current?.zoomOut()}
+            onResetNorth={() => mapRef.current?.resetNorth()}
+            onLocateMe={handleLocateMe}
+            onWarp={handleWarp}
+          />
+
+          <div className="coord-bar" aria-hidden="true">
+            <span>
+              XYZ <b>{blockX}</b> / <b>{Math.round(viewport.zoom)}</b> / <b>{blockZ}</b>
+            </span>
+            <span>
+              {viewport.lat.toFixed(4)}°N {viewport.lng.toFixed(4)}°E
+            </span>
+          </div>
+        </>
       )}
 
-      <MapControls
-        bearing={viewport.bearing}
-        locale={locale}
-        is3D={is3D}
-        onToggle3D={() => setIs3D((v) => !v)}
-        onChangeLocale={handleChangeLocale}
-        onZoomIn={() => mapRef.current?.zoomIn()}
-        onZoomOut={() => mapRef.current?.zoomOut()}
-        onResetNorth={() => mapRef.current?.resetNorth()}
-        onLocateMe={handleLocateMe}
-        onWarp={handleWarp}
-      />
-
-      <ThemeHotbar
+      <SettingsPage
+        open={settingsOpen}
         themes={themes}
         activeThemeId={themeId}
         is3D={is3D}
         locale={locale}
+        voiceEnabled={voiceEnabled}
+        carPlayMode={carPlayMode}
+        gpsPermission={gpsPermission}
+        onClose={() => setSettingsOpen(false)}
         onSelectTheme={setThemeId}
-        onToggle3D={() => setIs3D((v) => !v)}
+        onSetIs3D={setIs3D}
+        onChangeLocale={handleChangeLocale}
+        onToggleVoice={() => {
+          setVoiceEnabled((v) => {
+            if (v) platform.stopSpeech();
+            return !v;
+          });
+        }}
+        onToggleCarPlay={() => setCarPlayMode((v) => !v)}
+        onRequestGps={handleLocateMe}
       />
-
-      <div className="coord-bar" aria-hidden="true">
-        <span>
-          XYZ <b>{blockX}</b> / <b>{Math.round(viewport.zoom)}</b> / <b>{blockZ}</b>
-        </span>
-        <span>
-          {viewport.lat.toFixed(4)}°N {viewport.lng.toFixed(4)}°E
-        </span>
-      </div>
 
       {toast && (
         <div className="status-toast" role="status" aria-live="polite">

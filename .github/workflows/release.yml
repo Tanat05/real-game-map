@@ -42,6 +42,29 @@ jobs:
         run: |
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android @capacitor/geolocation
           npx cap add android
+          # Explicitly declare GPS location permissions & Android Auto metadata in AndroidManifest.xml
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.INTERNET"
+            ];
+            let inject = "";
+            for (const perm of perms) {
+              if (!xml.includes(perm)) {
+                inject += `    <uses-permission android:name="${perm}" />\n`;
+              }
+            }
+            if (!xml.includes("android.hardware.location.gps")) {
+              inject += `    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n`;
+            }
+            xml = xml.replace("<application", inject + "\n    <application");
+            fs.writeFileSync(p, xml, "utf8");
+            console.log("Updated AndroidManifest.xml with GPS permissions");
+          '
           npx cap sync android
           cd android
           chmod +x gradlew
@@ -51,8 +74,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
-          name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }} — 크래프트내비 (CraftNavi)
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.0' }}
+          name: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.2.0' }} — 크래프트내비 (CraftNavi)
           generate_release_notes: true
           files: |
             craftnavi-android.apk
