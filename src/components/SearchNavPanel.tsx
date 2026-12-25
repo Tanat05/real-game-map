@@ -73,9 +73,12 @@ export function SearchNavPanel({
   ];
 
   const [collapsed, setCollapsed] = useState(false);
+  const [panelTab, setPanelTab] = useState<'search' | 'route'>(() => (route || origin || destination ? 'route' : 'search'));
+  const [singleSearchText, setSingleSearchText] = useState('');
+  const [selectedPlace, setSelectedPlace] = useState<PlaceResult | null>(null);
   const [originText, setOriginText] = useState(origin?.name ?? '');
   const [destText, setDestText] = useState(destination?.name ?? '');
-  const [activeField, setActiveField] = useState<'origin' | 'dest' | null>(null);
+  const [activeField, setActiveField] = useState<'single' | 'origin' | 'dest' | null>(null);
   const [suggestions, setSuggestions] = useState<PlaceResult[]>([]);
   const [stepsExpanded, setStepsExpanded] = useState(true);
   const [searching, setSearching] = useState(false);
@@ -92,6 +95,10 @@ export function SearchNavPanel({
   }, [destination?.id, destination?.name]);
 
   useEffect(() => {
+    if (route) setPanelTab('route');
+  }, [route]);
+
+  useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         setActiveField(null);
@@ -101,7 +108,7 @@ export function SearchNavPanel({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  const triggerSearch = (query: string, field: 'origin' | 'dest') => {
+  const triggerSearch = (query: string, field: 'single' | 'origin' | 'dest') => {
     setActiveField(field);
     if (debounceRef.current) window.clearTimeout(debounceRef.current);
     abortRef.current?.abort();
@@ -129,7 +136,11 @@ export function SearchNavPanel({
   };
 
   const handlePickSuggestion = (place: PlaceResult) => {
-    if (activeField === 'origin') {
+    if (activeField === 'single') {
+      setSelectedPlace(place);
+      setSingleSearchText(place.name);
+      onFocusPlace(place);
+    } else if (activeField === 'origin') {
       onChangeOrigin(place);
       setOriginText(place.name);
       onFocusPlace(place);
@@ -144,6 +155,7 @@ export function SearchNavPanel({
   const handleSampleRoute = (from: PlaceResult, to: PlaceResult) => {
     const locFrom = localizePlace(from, locale);
     const locTo = localizePlace(to, locale);
+    setPanelTab('route');
     onChangeOrigin(locFrom);
     onChangeDestination(locTo);
     setOriginText(locFrom.name);
@@ -214,6 +226,190 @@ export function SearchNavPanel({
 
       {!collapsed && (
         <div className="panel-body">
+          <div className="panel-mode-tabs" role="tablist" aria-label="Search or Directions">
+            <button
+              id="btn-tab-search"
+              type="button"
+              role="tab"
+              aria-selected={panelTab === 'search'}
+              className={`panel-mode-tab ${panelTab === 'search' ? 'active' : ''}`}
+              onClick={() => {
+                setPanelTab('search');
+                setActiveField(null);
+              }}
+            >
+              {locale === 'ko' ? '장소 검색' : locale === 'ja' ? '場所検索' : locale === 'zh' ? '地点搜索' : 'Search Place'}
+            </button>
+            <button
+              id="btn-tab-route"
+              type="button"
+              role="tab"
+              aria-selected={panelTab === 'route'}
+              className={`panel-mode-tab ${panelTab === 'route' ? 'active' : ''}`}
+              onClick={() => {
+                setPanelTab('route');
+                setActiveField(null);
+              }}
+            >
+              {locale === 'ko' ? '길찾기' : locale === 'ja' ? '経路検索' : locale === 'zh' ? '路线规划' : 'Directions'}
+            </button>
+          </div>
+
+          {panelTab === 'search' ? (
+            <div className="field-group">
+              <div className="input-row">
+                <span className="input-badge origin" aria-hidden="true" style={{ background: '#03c75a' }}>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M21 21l-4.35-4.35" />
+                  </svg>
+                </span>
+                <input
+                  id="input-place-search"
+                  type="text"
+                  className="mc-input"
+                  placeholder={
+                    locale === 'ko'
+                      ? '장소, 주소, 맛집 검색...'
+                      : locale === 'ja'
+                        ? '場所・住所・お店を検索...'
+                        : locale === 'zh'
+                          ? '搜索地点、地址、餐厅...'
+                          : 'Search any place or address...'
+                  }
+                  value={singleSearchText}
+                  onFocus={() => triggerSearch(singleSearchText, 'single')}
+                  onChange={(e) => {
+                    setSingleSearchText(e.target.value);
+                    triggerSearch(e.target.value, 'single');
+                  }}
+                  autoComplete="off"
+                />
+                {singleSearchText && (
+                  <button
+                    type="button"
+                    className="input-clear-btn"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSingleSearchText('');
+                      setSelectedPlace(null);
+                      triggerSearch('', 'single');
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
+              {activeField === 'single' && (
+                <div className="suggestions-list" role="listbox" aria-label={t.suggestionsAria}>
+                  {searching && (
+                    <div className="suggestion-item">
+                      <span className="suggestion-addr">{t.searching}</span>
+                    </div>
+                  )}
+                  {!searching && suggestions.length === 0 && (
+                    <div className="suggestion-item">
+                      <span className="suggestion-addr">{t.noResults}</span>
+                    </div>
+                  )}
+                  {suggestions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="suggestion-item"
+                      onClick={() => handlePickSuggestion(item)}
+                    >
+                      <div>
+                        <div className="suggestion-name">{item.name}</div>
+                        <div className="suggestion-addr">{item.address}</div>
+                      </div>
+                      <span className="suggestion-tag">
+                        {item.source === 'landmark'
+                          ? item.category || t.tagLandmark
+                          : item.source === 'nominatim'
+                            ? 'KR'
+                            : t.tagSearch}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {selectedPlace && !activeField && (
+                <div className="place-card" id="selected-place-card">
+                  <div className="place-card-head">
+                    <div>
+                      <div className="place-card-title">{selectedPlace.name}</div>
+                      <div className="place-card-addr">{selectedPlace.address}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="input-clear-btn"
+                      aria-label="Close"
+                      onClick={() => setSelectedPlace(null)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="place-card-actions">
+                    <button
+                      type="button"
+                      id="btn-place-set-origin"
+                      className="mc-btn"
+                      onClick={() => {
+                        onChangeOrigin(selectedPlace);
+                        setOriginText(selectedPlace.name);
+                        setPanelTab('route');
+                      }}
+                    >
+                      {locale === 'ko' ? '출발' : locale === 'ja' ? '出発' : locale === 'zh' ? '出发' : 'Origin'}
+                    </button>
+                    <button
+                      type="button"
+                      id="btn-place-set-dest"
+                      className="mc-btn"
+                      onClick={() => {
+                        onChangeDestination(selectedPlace);
+                        setDestText(selectedPlace.name);
+                        setPanelTab('route');
+                      }}
+                    >
+                      {locale === 'ko' ? '도착' : locale === 'ja' ? '到着' : locale === 'zh' ? '到达' : 'Dest'}
+                    </button>
+                    <button
+                      type="button"
+                      id="btn-place-directions"
+                      className="mc-btn mc-btn-primary"
+                      onClick={() => {
+                        onChangeDestination(selectedPlace);
+                        setDestText(selectedPlace.name);
+                        setPanelTab('route');
+                        if (origin) {
+                          onFindRoute(origin, selectedPlace, mode);
+                        }
+                      }}
+                    >
+                      {locale === 'ko' ? '길찾기' : locale === 'ja' ? '案内' : locale === 'zh' ? '导航' : 'Route'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!selectedPlace && !activeField && (
+                <div className="hint-line">
+                  {locale === 'ko'
+                    ? '장소를 검색해 지도에서 확인하거나 출발·도착지로 바로 설정하세요.'
+                    : locale === 'ja'
+                      ? '場所を検索して地図で確認、または出発・目的地に設定できます。'
+                      : locale === 'zh'
+                        ? '搜索任意地点并在地图查看，或直接设为起点/终点。'
+                        : 'Search any place worldwide to inspect it or set it as origin/destination.'}
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
           <div className="field-group">
             <div className="route-inputs-wrap">
               <div className="route-inputs-col">
@@ -467,6 +663,8 @@ export function SearchNavPanel({
 
           {!route && !routeError && (
             <div className="hint-line">{t.mapClickHint}</div>
+          )}
+          </>
           )}
         </div>
       )}

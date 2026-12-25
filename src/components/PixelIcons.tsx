@@ -197,18 +197,18 @@ export function TurnIcon({ maneuver, size = 22 }: { maneuver: ManeuverIcon; size
 
 export function SpeakerIcon({ enabled }: { enabled: boolean }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" shapeRendering="crispEdges" fill="none" aria-hidden="true">
-      <rect x="2" y="6" width="3" height="4" fill="#f7f4ee" />
-      <polygon points="5,6 9,3 9,13 5,10" fill="#f7f4ee" />
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" fill="none" aria-hidden="true">
+      <rect x="2" y="6" width="3" height="4" fill="currentColor" />
+      <polygon points="5,6 9,3 9,13 5,10" fill="currentColor" />
       {enabled ? (
         <>
-          <path d="M11 6v4" stroke="#ffcf40" strokeWidth="1.8" />
-          <path d="M13.5 4v8" stroke="#ffcf40" strokeWidth="1.8" />
+          <path d="M11 6v4" stroke="#03c75a" strokeWidth="1.8" />
+          <path d="M13.5 4v8" stroke="#03c75a" strokeWidth="1.8" />
         </>
       ) : (
         <>
-          <path d="M11 5.5l4 5" stroke="#ff6b57" strokeWidth="1.8" />
-          <path d="M15 5.5l-4 5" stroke="#ff6b57" strokeWidth="1.8" />
+          <path d="M11 5.5l4 5" stroke="#ef4444" strokeWidth="1.8" />
+          <path d="M15 5.5l-4 5" stroke="#ef4444" strokeWidth="1.8" />
         </>
       )}
     </svg>

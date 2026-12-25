@@ -799,7 +799,7 @@ export default function App() {
   const blockZ = Math.round((37.5712 - viewport.lat) * 111000);
 
   return (
-    <main className={`app-root ${theme.isDark ? 'dark-ui' : ''}`}>
+    <main className={`app-root ${theme.isDark ? 'dark-ui' : ''} ${isNavigating ? 'is-navigating' : ''}`}>
       <MapCanvas
         ref={mapRef}
         theme={theme}
