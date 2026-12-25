@@ -1009,6 +1009,54 @@ input {
   color: #34d399;
 }
 
+/* --- Live Environment (Sun/Moon & Weather) Pill --- */
+.env-pill {
+  position: absolute;
+  bottom: 44px;
+  left: 16px;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nm-text);
+  background: var(--nm-surface);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-radius-pill);
+  box-shadow: var(--nm-shadow-sm);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.env-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--nm-shadow-md);
+}
+
+.env-pill:active {
+  transform: translateY(0);
+}
+
+.env-pill-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.env-pill-sep {
+  opacity: 0.45;
+}
+
+.env-pill-temp {
+  color: var(--nm-green-dark);
+}
+
+.app-root.dark-ui .env-pill-temp {
+  color: #34d399;
+}
+
 /* --- Popup Content --- */
 .popup-title {
   font-size: 14px;
@@ -1475,6 +1523,12 @@ input {
     display: none;
   }
 
+  .env-pill {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    left: max(12px, env(safe-area-inset-left));
+  }
+
   .settings-backdrop {
     align-items: flex-end;
     padding: 0;
@@ -1590,7 +1644,8 @@ input {
     width: min(500px, calc(100vw - 120px));
   }
 
-  .coord-bar {
+  .coord-bar,
+  .env-pill {
     display: none;
   }
 }

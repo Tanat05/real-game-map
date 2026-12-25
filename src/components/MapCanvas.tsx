@@ -25,6 +25,7 @@ import {
   toExtrusionFC,
 } from '../map/routeOcclusion';
 import { TRANSLATIONS, type Locale } from '../i18n/translations';
+import type { EnvironmentState } from '../services/environment';
 
 export interface MapCanvasHandle {
   flyTo(coords: Coordinates, zoom?: number, pitch?: number, bearing?: number): void;
@@ -41,6 +42,7 @@ interface MapCanvasProps {
   is3D: boolean;
   locale: Locale;
   displaySettings: MapDisplaySettings;
+  environment: EnvironmentState | null;
   origin: PlaceResult | null;
   destination: PlaceResult | null;
   route: RouteData | null;
@@ -449,6 +451,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       is3D,
       locale,
       displaySettings,
+      environment,
       origin,
       destination,
       route,
@@ -482,6 +485,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       is3D,
       locale,
       displaySettings,
+      environment,
       origin,
       destination,
       route,
@@ -496,6 +500,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       is3D,
       locale,
       displaySettings,
+      environment,
       origin,
       destination,
       route,
@@ -576,11 +581,58 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       setVis('craft-modular-2d-outline', ds.showBuildings);
     };
 
+    const applyEnvironmentLighting = (
+      map: MapLibreMap,
+      env: EnvironmentState | null,
+      activeTheme: GameThemePack,
+    ) => {
+      if (env && activeTheme.id !== 'minecraft-nether') {
+        map.setLight({
+          anchor: 'map',
+          color: env.lightColor,
+          intensity: env.lightIntensity,
+          position: env.lightPosition,
+        });
+        if (map.getLayer('craft-modular-2d-shadow')) {
+          map.setPaintProperty('craft-modular-2d-shadow', 'fill-translate', env.shadowOffset);
+          map.setPaintProperty('craft-modular-2d-shadow', 'fill-opacity', [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14.2,
+            env.shadowOpacity * 0.4,
+            15.0,
+            env.shadowOpacity,
+          ]);
+        }
+      } else {
+        map.setLight({
+          anchor: 'viewport',
+          color: activeTheme.palette.lightColor,
+          intensity: activeTheme.palette.lightIntensity,
+          position: activeTheme.palette.lightPosition,
+        });
+        if (map.getLayer('craft-modular-2d-shadow')) {
+          map.setPaintProperty('craft-modular-2d-shadow', 'fill-translate', [2, 2]);
+          map.setPaintProperty('craft-modular-2d-shadow', 'fill-opacity', [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            14.2,
+            0.06,
+            15.0,
+            0.16,
+          ]);
+        }
+      }
+    };
+
     const syncStaticOverlays = (map: MapLibreMap) => {
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
       ensureOverlayLayers(map, s.theme);
       applyDisplaySettings(map, s.displaySettings);
+      applyEnvironmentLighting(map, s.environment, s.theme);
       applyOcclusionSplit(map, false);
 
       const routeSrc = map.getSource(SRC_ROUTE) as maplibregl.GeoJSONSource | undefined;
@@ -923,11 +975,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       map.easeTo({ pitch: is3D ? 56 : 0, duration: 480 });
     }, [theme, is3D, locale]);
 
-    // Animate flowing water/lava, pulsing beacons, and multi-frame resource pack strips
+    // Animate pulsing beacons and non-water multi-frame resource pack strips (water stays static)
     useEffect(() => {
       const entries = Object.entries(theme.animatedTextures ?? {}).filter(
         (pair): pair is [keyof typeof theme.textures, ImageData[]] =>
-          Array.isArray(pair[1]) && pair[1].length > 1,
+          pair[0] !== 'water' && Array.isArray(pair[1]) && pair[1].length > 1,
       );
       if (entries.length === 0) return;
 
@@ -950,10 +1002,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           }
         }
         if (updated) map.triggerRepaint();
-      }, 160);
+      }, 220);
 
       return () => window.clearInterval(timer);
     }, [theme]);
+
+    // Update real-time sun/moon directional light & shadows when environment changes
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || !styleReadyRef.current) return;
+      applyEnvironmentLighting(map, environment, theme);
+      map.triggerRepaint();
+    }, [environment, theme]);
 
     // Sync static route & beacons only when origin/destination/route actually changes
     useEffect(() => {

@@ -15,6 +15,8 @@ interface SettingsPageProps {
   carPlayMode: boolean;
   gpsPermission: LocationPermissionState;
   displaySettings: MapDisplaySettings;
+  autoEnvironment: boolean;
+  envStatusText?: string;
   customPack: LoadedResourcePack | null;
   loadingPack: boolean;
   onClose: () => void;
@@ -23,6 +25,7 @@ interface SettingsPageProps {
   onChangeLocale: (locale: Locale) => void;
   onToggleVoice: () => void;
   onToggleCarPlay: () => void;
+  onToggleAutoEnvironment: () => void;
   onRequestGps: () => void;
   onChangeDisplaySettings: (next: MapDisplaySettings) => void;
   onUploadResourcePack: (file: File) => void;
@@ -274,6 +277,8 @@ export function SettingsPage({
   carPlayMode,
   gpsPermission,
   displaySettings,
+  autoEnvironment,
+  envStatusText,
   customPack,
   loadingPack,
   onClose,
@@ -282,6 +287,7 @@ export function SettingsPage({
   onChangeLocale,
   onToggleVoice,
   onToggleCarPlay,
+  onToggleAutoEnvironment,
   onRequestGps,
   onChangeDisplaySettings,
   onUploadResourcePack,
@@ -459,6 +465,38 @@ export function SettingsPage({
               </button>
             </div>
 
+          </section>
+
+          {/* Real-Time Sun/Moon & Live Weather Section */}
+          <section>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">
+                  {locale === 'ko'
+                    ? '실시간 시간·날씨 연동 (해/달 그림자)'
+                    : locale === 'ja'
+                      ? 'リアルタイム時間・天気連動 (太陽/月の影)'
+                      : locale === 'zh'
+                        ? '实时时间与天气联动 (日月光影)'
+                        : 'Real-Time Sun, Moon & Weather'}
+                </div>
+                <div className="settings-row-desc">
+                  {envStatusText ||
+                    (locale === 'ko'
+                      ? '현재 위치의 해·달 고도와 실제 날씨로 그림자 및 대기 효과를 연동합니다'
+                      : 'Syncs directional shadows and atmosphere with real sun/moon angle and live weather')}
+                </div>
+              </div>
+              <button
+                id="btn-toggle-auto-env"
+                type="button"
+                className={`mc-btn ${autoEnvironment ? 'mc-btn-primary' : ''}`}
+                onClick={onToggleAutoEnvironment}
+                style={{ minWidth: 66, flexShrink: 0 }}
+              >
+                {autoEnvironment ? s.on : s.off}
+              </button>
+            </div>
           </section>
 
           {/* Map Labels & Layers Section */}

@@ -5,6 +5,7 @@ import { NavigationHud } from './components/NavigationHud';
 import { MapControls } from './components/MapControls';
 import { SettingsPage } from './components/SettingsPage';
 import { CarPlayView } from './components/CarPlayView';
+import { WeatherOverlay } from './components/WeatherOverlay';
 import { getThemeList, getThemePack } from './textures/themePacks';
 import {
   loadMinecraftResourcePackZip,
@@ -32,6 +33,13 @@ import {
   interpolateAlongRoute,
 } from './services/routing';
 import {
+  computeEnvironmentState,
+  fetchLiveWeather,
+  type EnvironmentState,
+  type LiveWeatherData,
+  type WeatherKind,
+} from './services/environment';
+import {
   DEFAULT_DISPLAY_SETTINGS,
   type LiveNavState,
   type MapDisplaySettings,
@@ -41,6 +49,49 @@ import {
   type ThemeId,
   type TravelMode,
 } from './types/map';
+
+const AUTO_ENV_STORAGE_KEY = 'craftnavi_auto_env_v1';
+
+const WEATHER_LABELS: Record<Locale, Record<WeatherKind, string>> = {
+  ko: { clear: '맑음', cloudy: '흐림', fog: '안개', rain: '비', snow: '눈', storm: '뇌우' },
+  en: { clear: 'Clear', cloudy: 'Cloudy', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Storm' },
+  ja: { clear: '晴れ', cloudy: '曇り', fog: '霧', rain: '雨', snow: '雪', storm: '雷雨' },
+  zh: { clear: '晴', cloudy: '多云', fog: '雾', rain: '雨', snow: '雪', storm: '雷暴' },
+};
+
+function getEnvironmentIcon(env: EnvironmentState): string {
+  switch (env.weather.kind) {
+    case 'storm':
+      return '⛈️';
+    case 'rain':
+      return '🌧️';
+    case 'snow':
+      return '🌨️';
+    case 'fog':
+      return '🌫️';
+    case 'cloudy':
+      return '☁️';
+    default:
+      if (env.phase === 'night') return '🌙';
+      if (env.phase === 'twilight' || env.phase === 'golden') return '🌅';
+      return '☀️';
+  }
+}
+
+function formatEnvStatusText(env: EnvironmentState, locale: Locale): string {
+  const icon = getEnvironmentIcon(env);
+  const wLabel = WEATHER_LABELS[locale][env.weather.kind];
+  const altDeg = Math.round(
+    env.activeBody === 'sun' ? env.sun.altitudeDeg : env.moon.altitudeDeg,
+  );
+  const bodyLabel: Record<Locale, { sun: string; moon: string }> = {
+    ko: { sun: `태양 고도 ${altDeg}°`, moon: `달 고도 ${altDeg}°` },
+    en: { sun: `Sun ${altDeg}°`, moon: `Moon ${altDeg}°` },
+    ja: { sun: `太陽高度 ${altDeg}°`, moon: `月高度 ${altDeg}°` },
+    zh: { sun: `太阳高度 ${altDeg}°`, moon: `月球高度 ${altDeg}°` },
+  };
+  return `${icon} ${wLabel} · ${env.localTimeText} · ${env.weather.temperatureC}°C · ${bodyLabel[locale][env.activeBody]}`;
+}
 
 const INITIAL_NAV_STATE: LiveNavState = {
   status: 'idle',
@@ -113,6 +164,30 @@ export default function App() {
     }
   }, []);
 
+  const [autoEnvironment, setAutoEnvironment] = useState<boolean>(() => {
+    try {
+      const raw = window.localStorage.getItem(AUTO_ENV_STORAGE_KEY);
+      if (raw === 'false') return false;
+    } catch {
+      // Fallback to enabled by default
+    }
+    return true;
+  });
+  const [liveWeather, setLiveWeather] = useState<LiveWeatherData | null>(null);
+  const [envNow, setEnvNow] = useState<Date>(() => new Date());
+
+  const handleToggleAutoEnvironment = useCallback(() => {
+    setAutoEnvironment((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(AUTO_ENV_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
   const [origin, setOrigin] = useState<PlaceResult | null>(() =>
     localizePlace(DEFAULT_ORIGIN, detectInitialLocale()),
   );
@@ -135,6 +210,54 @@ export default function App() {
     zoom: 16.0,
     bearing: -12,
   });
+
+  // Update real-time astronomical sun/moon clock once per minute
+  useEffect(() => {
+    if (!autoEnvironment) return;
+    setEnvNow(new Date());
+    const id = window.setInterval(() => {
+      setEnvNow(new Date());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [autoEnvironment]);
+
+  // Fetch live weather from Open-Meteo (free, keyless, CORS) per 0.1° cell
+  const weatherLatKey = Math.round(viewport.lat * 10) / 10;
+  const weatherLngKey = Math.round(viewport.lng * 10) / 10;
+  useEffect(() => {
+    if (!autoEnvironment) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const data = await fetchLiveWeather(
+        { lat: weatherLatKey, lng: weatherLngKey },
+        controller.signal,
+      );
+      if (data && !controller.signal.aborted) {
+        setLiveWeather(data);
+      }
+    }, 600);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [autoEnvironment, weatherLatKey, weatherLngKey]);
+
+  const environment = useMemo(
+    () =>
+      autoEnvironment
+        ? computeEnvironmentState(
+            { lng: viewport.lng, lat: viewport.lat },
+            envNow,
+            liveWeather,
+          )
+        : null,
+    [autoEnvironment, viewport.lng, viewport.lat, envNow, liveWeather],
+  );
+
+  const envStatusText = useMemo(
+    () => (environment ? formatEnvStatusText(environment, locale) : undefined),
+    [environment, locale],
+  );
 
   const simDistRef = useRef(0);
   const lastSpokenStepRef = useRef(-1);
@@ -577,6 +700,7 @@ export default function App() {
         is3D={is3D}
         locale={locale}
         displaySettings={displaySettings}
+        environment={environment}
         origin={origin}
         destination={destination}
         route={route}
@@ -598,6 +722,11 @@ export default function App() {
             setLiveNav((prev) => ({ ...prev, followCamera: false }));
           }
         }}
+      />
+
+      <WeatherOverlay
+        environment={environment}
+        enabled={autoEnvironment && theme.id !== 'minecraft-nether'}
       />
 
       {carPlayMode ? (
@@ -705,6 +834,25 @@ export default function App() {
             onLocateMe={handleLocateMe}
           />
 
+          {!isNavigating && autoEnvironment && environment && theme.id !== 'minecraft-nether' && (
+            <button
+              type="button"
+              id="btn-env-pill"
+              className="env-pill"
+              onClick={() => setSettingsOpen(true)}
+              title={envStatusText}
+            >
+              <span className="env-pill-icon" aria-hidden="true">
+                {getEnvironmentIcon(environment)}
+              </span>
+              <span>{environment.localTimeText}</span>
+              <span className="env-pill-sep" aria-hidden="true">·</span>
+              <span className="env-pill-temp">{environment.weather.temperatureC}°C</span>
+              <span className="env-pill-sep" aria-hidden="true">·</span>
+              <span>{WEATHER_LABELS[locale][environment.weather.kind]}</span>
+            </button>
+          )}
+
           {!isNavigating && (
             <div className="coord-bar" aria-hidden="true">
               <span>
@@ -728,6 +876,8 @@ export default function App() {
         carPlayMode={carPlayMode}
         gpsPermission={gpsPermission}
         displaySettings={displaySettings}
+        autoEnvironment={autoEnvironment}
+        envStatusText={envStatusText}
         customPack={customPack}
         loadingPack={loadingPack}
         onClose={() => setSettingsOpen(false)}
@@ -741,6 +891,7 @@ export default function App() {
           });
         }}
         onToggleCarPlay={() => setCarPlayMode((v) => !v)}
+        onToggleAutoEnvironment={handleToggleAutoEnvironment}
         onRequestGps={handleLocateMe}
         onChangeDisplaySettings={handleChangeDisplaySettings}
         onUploadResourcePack={handleUploadResourcePack}

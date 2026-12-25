@@ -202,7 +202,7 @@ export async function loadMinecraftResourcePackZip(file: File): Promise<LoadedRe
       const frames = await decodePngBlobToFrames(blob, 64, rule.tintHex);
       if (frames.length === 0) continue;
       overrides[rule.target] = frames[0];
-      if (frames.length > 1) {
+      if (frames.length > 1 && rule.target !== 'water') {
         animatedOverrides[rule.target] = frames;
       }
       uniqueMatchedPngs.add(matchedName);

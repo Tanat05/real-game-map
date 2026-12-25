@@ -764,7 +764,6 @@ function makeMinecraftOverworld(): GameThemePack {
     },
     textures,
     animatedTextures: {
-      water: waterFrames,
       roofBeacon: beaconFrames,
     },
   };
@@ -947,7 +946,6 @@ function makeMinecraftNight(): GameThemePack {
       roofBeacon: beaconFrames[0],
     },
     animatedTextures: {
-      water: waterFrames,
       roofBeacon: beaconFrames,
     },
   };
@@ -1125,7 +1123,6 @@ function makeMinecraftNether(): GameThemePack {
       roofBeacon: beaconFrames[0],
     },
     animatedTextures: {
-      water: waterFrames,
       roofBeacon: beaconFrames,
     },
   };
