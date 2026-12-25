@@ -249,27 +249,26 @@ export function buildSpriteFromAscii(
  * thick black pixel outline and pointed nose at top (0° = North), upscaled 4× to 40×40.
  */
 export function createPlayerArrowSprite(): ImageData {
-  // Classic Minecraft Filled Map white directional pointer (crisp nose, flared wings, notched tail)
+  // Authentic Minecraft Java Edition `map_icons.png` white player pointer
+  // 8×8 chunky pixel art with crisp 1px black outline, pure white triangle, subtle silver base
   const rows = [
-    '....OO....',
-    '...OWWO...',
-    '...OWWO...',
-    '..OWWWWO..',
-    '..OGWWGO..',
-    '.OWWWWWWO.',
-    '.OGWWWWGO.',
-    'OWWWOOWWWO',
-    'OOG....GOO',
-    '..........',
+    '...OO...',
+    '..OWWO..',
+    '..OWWO..',
+    '.OWWWWO.',
+    '.OWWWWO.',
+    'OWWWWWWO',
+    'OOGGGGOO',
+    '.OOOOOO.',
   ];
   return buildSpriteFromAscii(
     rows,
     {
-      O: '#0b0d10',
+      O: '#000000',
       W: '#ffffff',
-      G: '#cbd5e1',
+      G: '#b8b8b8',
     },
-    4,
+    5,
   );
 }
 

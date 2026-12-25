@@ -722,6 +722,44 @@ export default function App() {
     };
   }, []);
 
+  // Continuously update player position & heading in real time when GPS permission is granted
+  const lastLiveFixRef = useRef<{ lng: number; lat: number } | null>(null);
+  useEffect(() => {
+    if (gpsPermission !== 'granted' || liveNav.status !== 'idle') return;
+    const watchId = platform.watchPosition(
+      (pos) => {
+        let nextBearing: number | null =
+          typeof pos.heading === 'number' && Number.isFinite(pos.heading)
+            ? pos.heading
+            : null;
+        if (nextBearing === null && lastLiveFixRef.current) {
+          const prev = lastLiveFixRef.current;
+          const dLat = (pos.coords.lat - prev.lat) * 111320;
+          const dLng = (pos.coords.lng - prev.lng) * 111320 * Math.cos((pos.coords.lat * Math.PI) / 180);
+          if (Math.hypot(dLng, dLat) >= 2.5) {
+            nextBearing = ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
+          }
+        }
+        lastLiveFixRef.current = pos.coords;
+        setLiveNav((prev) =>
+          prev.status === 'idle'
+            ? {
+                ...prev,
+                position: pos.coords,
+                bearing: nextBearing ?? prev.bearing,
+              }
+            : prev,
+        );
+      },
+      () => {
+        // Ignore transient GPS timeout/signal errors while idle
+      },
+    );
+    return () => {
+      platform.clearWatch(watchId);
+    };
+  }, [gpsPermission, liveNav.status]);
+
   const handleLocateMe = useCallback(() => {
     platform.requestLocationOnGesture(
       (pos) => {
