@@ -1,0 +1,634 @@
+import { useEffect, useImperativeHandle, useRef, forwardRef } from 'react';
+import maplibregl, { Map as MapLibreMap, Popup } from 'maplibre-gl';
+import type {
+  Coordinates,
+  GameThemePack,
+  LiveNavState,
+  PlaceResult,
+  RouteData,
+} from '../types/map';
+import {
+  buildMapStyle,
+  registerThemeTextures,
+  SPRITE_DEST,
+  SPRITE_ORIGIN,
+  SPRITE_PLAYER,
+} from '../map/buildMapStyle';
+import { reverseGeocode } from '../services/geocoding';
+import { haversineMeters } from '../services/routing';
+import { buildModularBuildingGeoJSON } from '../map/modularBuildings';
+
+export interface MapCanvasHandle {
+  flyTo(coords: Coordinates, zoom?: number, pitch?: number, bearing?: number): void;
+  fitRoute(route: RouteData): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  resetNorth(): void;
+  setPitchMode(is3D: boolean): void;
+  getCenter(): Coordinates;
+}
+
+interface MapCanvasProps {
+  theme: GameThemePack;
+  is3D: boolean;
+  origin: PlaceResult | null;
+  destination: PlaceResult | null;
+  route: RouteData | null;
+  liveNav: LiveNavState;
+  onSelectOrigin: (place: PlaceResult) => void;
+  onSelectDestination: (place: PlaceResult) => void;
+  onViewportChange: (info: { lng: number; lat: number; zoom: number; bearing: number }) => void;
+  onUserDragMap: () => void;
+}
+
+const SRC_MODULAR_WALLS = 'craft-modular-walls-src';
+const SRC_MODULAR_ROOFS = 'craft-modular-roofs-src';
+const SRC_ROUTE = 'craft-route-src';
+const SRC_ROUTE_PASSED = 'craft-route-passed-src';
+const SRC_BEACONS = 'craft-beacons-src';
+const SRC_PLAYER = 'craft-player-src';
+
+const INITIAL_CENTER: [number, number] = [126.9769, 37.5712]; // 광화문광장 ~ 시청
+
+function emptyFC() {
+  return { type: 'FeatureCollection' as const, features: [] };
+}
+
+function buildRouteFeature(coords: [number, number][]) {
+  if (coords.length < 2) return emptyFC();
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates: coords },
+      },
+    ],
+  };
+}
+
+function buildPassedCoords(route: RouteData, traveledMeters: number): [number, number][] {
+  if (traveledMeters <= 1 || route.geometry.length < 2) return [];
+  const pts: [number, number][] = [route.geometry[0]];
+  for (let i = 1; i < route.geometry.length; i++) {
+    if ((route.cumulativeDistances[i] ?? 0) <= traveledMeters) {
+      pts.push(route.geometry[i]);
+    } else {
+      break;
+    }
+  }
+  return pts;
+}
+
+function buildBeaconsFC(origin: PlaceResult | null, destination: PlaceResult | null) {
+  const features: any[] = [];
+  if (origin) {
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'origin', title: origin.name },
+      geometry: { type: 'Point', coordinates: [origin.coords.lng, origin.coords.lat] },
+    });
+  }
+  if (destination) {
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'dest', title: destination.name },
+      geometry: { type: 'Point', coordinates: [destination.coords.lng, destination.coords.lat] },
+    });
+  }
+  return { type: 'FeatureCollection' as const, features };
+}
+
+function buildPlayerFC(liveNav: LiveNavState) {
+  if (!liveNav.position) return emptyFC();
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: { bearing: liveNav.bearing },
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [liveNav.position.lng, liveNav.position.lat],
+        },
+      },
+    ],
+  };
+}
+
+function ensureOverlayLayers(map: MapLibreMap, theme: GameThemePack): void {
+  const p = theme.palette;
+
+  if (!map.getSource(SRC_MODULAR_WALLS)) {
+    map.addSource(SRC_MODULAR_WALLS, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_MODULAR_ROOFS)) {
+    map.addSource(SRC_MODULAR_ROOFS, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_ROUTE)) {
+    map.addSource(SRC_ROUTE, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_ROUTE_PASSED)) {
+    map.addSource(SRC_ROUTE_PASSED, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_BEACONS)) {
+    map.addSource(SRC_BEACONS, { type: 'geojson', data: emptyFC() });
+  }
+  if (!map.getSource(SRC_PLAYER)) {
+    map.addSource(SRC_PLAYER, { type: 'geojson', data: emptyFC() });
+  }
+
+  // Place modular 3D buildings below route & labels
+  const beforeBuildingsLabel = map.getLayer('water-name-label')
+    ? 'water-name-label'
+    : map.getLayer('place-neighbourhood-label')
+      ? 'place-neighbourhood-label'
+      : undefined;
+
+  if (!map.getLayer('craft-modular-walls')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-walls',
+        type: 'fill-extrusion',
+        source: SRC_MODULAR_WALLS,
+        minzoom: 13.8,
+        paint: {
+          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-base': ['get', 'base'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-opacity': 0.98,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+  if (!map.getLayer('craft-modular-roofs')) {
+    map.addLayer(
+      {
+        id: 'craft-modular-roofs',
+        type: 'fill-extrusion',
+        source: SRC_MODULAR_ROOFS,
+        minzoom: 13.8,
+        paint: {
+          'fill-extrusion-pattern': ['get', 'tex'],
+          'fill-extrusion-base': ['get', 'base'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-opacity': 0.99,
+          'fill-extrusion-vertical-gradient': false,
+        },
+      },
+      beforeBuildingsLabel,
+    );
+  }
+
+  // Place route lines below place labels so text stays legible
+  const beforeLabel = map.getLayer('place-neighbourhood-label')
+    ? 'place-neighbourhood-label'
+    : undefined;
+
+  if (!map.getLayer('craft-route-casing')) {
+    map.addLayer(
+      {
+        id: 'craft-route-casing',
+        type: 'line',
+        source: SRC_ROUTE,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': p.routeCasing,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 15, 13, 18, 20],
+        },
+      },
+      beforeLabel,
+    );
+  }
+  if (!map.getLayer('craft-route-core')) {
+    map.addLayer(
+      {
+        id: 'craft-route-core',
+        type: 'line',
+        source: SRC_ROUTE,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': p.routeCore,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 8.2, 18, 13],
+        },
+      },
+      beforeLabel,
+    );
+  }
+  if (!map.getLayer('craft-route-glow')) {
+    map.addLayer(
+      {
+        id: 'craft-route-glow',
+        type: 'line',
+        source: SRC_ROUTE,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': p.routeGlow,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 15, 2.8, 18, 4.5],
+          'line-dasharray': [1.8, 2.6],
+        },
+      },
+      beforeLabel,
+    );
+  }
+  if (!map.getLayer('craft-route-passed')) {
+    map.addLayer(
+      {
+        id: 'craft-route-passed',
+        type: 'line',
+        source: SRC_ROUTE_PASSED,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': p.routePassed,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 15, 8.4, 18, 13.2],
+        },
+      },
+      beforeLabel,
+    );
+  }
+
+  if (!map.getLayer('craft-beacons-layer')) {
+    map.addLayer({
+      id: 'craft-beacons-layer',
+      type: 'symbol',
+      source: SRC_BEACONS,
+      layout: {
+        'icon-image': ['case', ['==', ['get', 'kind'], 'origin'], SPRITE_ORIGIN, SPRITE_DEST],
+        'icon-size': 1.8,
+        'icon-anchor': 'bottom',
+        'icon-allow-overlap': true,
+        'text-field': ['get', 'title'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': 11.5,
+        'text-offset': [0, 0.8],
+        'text-anchor': 'top',
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': '#ffffff',
+        'text-halo-color': '#141210',
+        'text-halo-width': 2.2,
+      },
+    });
+  }
+
+  if (!map.getLayer('craft-player-layer')) {
+    map.addLayer({
+      id: 'craft-player-layer',
+      type: 'symbol',
+      source: SRC_PLAYER,
+      layout: {
+        'icon-image': SPRITE_PLAYER,
+        'icon-size': 1.4,
+        'icon-rotate': ['get', 'bearing'],
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    });
+  }
+}
+
+export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
+  function MapCanvas(
+    {
+      theme,
+      is3D,
+      origin,
+      destination,
+      route,
+      liveNav,
+      onSelectOrigin,
+      onSelectDestination,
+      onViewportChange,
+      onUserDragMap,
+    },
+    ref,
+  ) {
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const mapRef = useRef<MapLibreMap | null>(null);
+    const popupRef = useRef<Popup | null>(null);
+    const styleReadyRef = useRef(false);
+    const appliedStyleKeyRef = useRef<string>('');
+    const lastCameraFollowRef = useRef<number>(0);
+
+    const latestRef = useRef({
+      theme,
+      is3D,
+      origin,
+      destination,
+      route,
+      liveNav,
+      onSelectOrigin,
+      onSelectDestination,
+      onViewportChange,
+      onUserDragMap,
+    });
+    latestRef.current = {
+      theme,
+      is3D,
+      origin,
+      destination,
+      route,
+      liveNav,
+      onSelectOrigin,
+      onSelectDestination,
+      onViewportChange,
+      onUserDragMap,
+    };
+
+    const syncOverlays = (map: MapLibreMap) => {
+      if (!styleReadyRef.current) return;
+      const s = latestRef.current;
+      ensureOverlayLayers(map, s.theme);
+
+      const routeSrc = map.getSource(SRC_ROUTE) as maplibregl.GeoJSONSource | undefined;
+      if (routeSrc) {
+        routeSrc.setData(s.route ? buildRouteFeature(s.route.geometry) : emptyFC());
+      }
+
+      const passedSrc = map.getSource(SRC_ROUTE_PASSED) as maplibregl.GeoJSONSource | undefined;
+      if (passedSrc) {
+        passedSrc.setData(
+          s.route && s.liveNav.traveledDistance > 5
+            ? buildRouteFeature(buildPassedCoords(s.route, s.liveNav.traveledDistance))
+            : emptyFC(),
+        );
+      }
+
+      const beaconSrc = map.getSource(SRC_BEACONS) as maplibregl.GeoJSONSource | undefined;
+      if (beaconSrc) {
+        beaconSrc.setData(buildBeaconsFC(s.origin, s.destination));
+      }
+
+      const playerSrc = map.getSource(SRC_PLAYER) as maplibregl.GeoJSONSource | undefined;
+      if (playerSrc) {
+        playerSrc.setData(buildPlayerFC(s.liveNav));
+      }
+    };
+
+    useImperativeHandle(ref, () => ({
+      flyTo(coords, zoom, pitch, bearing) {
+        const map = mapRef.current;
+        if (!map) return;
+        map.flyTo({
+          center: [coords.lng, coords.lat],
+          zoom: zoom ?? Math.max(map.getZoom(), 15.6),
+          pitch: pitch ?? (latestRef.current.is3D ? 56 : 0),
+          bearing: bearing ?? map.getBearing(),
+          duration: 1200,
+          essential: true,
+        });
+      },
+      fitRoute(routeData) {
+        const map = mapRef.current;
+        if (!map || routeData.geometry.length < 2) return;
+        const bounds = new maplibregl.LngLatBounds();
+        for (const pt of routeData.geometry) {
+          bounds.extend(pt);
+        }
+        map.fitBounds(bounds, {
+          padding: { top: 90, bottom: 110, left: 380, right: 70 },
+          pitch: latestRef.current.is3D ? 42 : 0,
+          maxZoom: 16.5,
+          duration: 900,
+        });
+      },
+      zoomIn() {
+        mapRef.current?.zoomIn({ duration: 220 });
+      },
+      zoomOut() {
+        mapRef.current?.zoomOut({ duration: 220 });
+      },
+      resetNorth() {
+        mapRef.current?.easeTo({ bearing: 0, duration: 350 });
+      },
+      setPitchMode(next3D) {
+        mapRef.current?.easeTo({ pitch: next3D ? 56 : 0, duration: 480 });
+      },
+      getCenter() {
+        const map = mapRef.current;
+        if (!map) return { lng: INITIAL_CENTER[0], lat: INITIAL_CENTER[1] };
+        const c = map.getCenter();
+        return { lng: c.lng, lat: c.lat };
+      },
+    }));
+
+    // Initialize MapLibre once
+    useEffect(() => {
+      if (!containerRef.current || mapRef.current) return;
+
+      const initialKey = `${latestRef.current.theme.id}:${latestRef.current.is3D ? '3d' : '2d'}`;
+      appliedStyleKeyRef.current = initialKey;
+
+      const map = new maplibregl.Map({
+        container: containerRef.current,
+        style: buildMapStyle(latestRef.current.theme, latestRef.current.is3D),
+        center: INITIAL_CENTER,
+        zoom: 16.0,
+        pitch: latestRef.current.is3D ? 56 : 0,
+        bearing: -12,
+        maxPitch: 70,
+        canvasContextAttributes: { antialias: true },
+        attributionControl: { compact: true },
+      });
+
+      mapRef.current = map;
+
+      const rebuildModularBuildings = () => {
+        if (!styleReadyRef.current) return;
+        const wallsSrc = map.getSource(SRC_MODULAR_WALLS) as maplibregl.GeoJSONSource | undefined;
+        const roofsSrc = map.getSource(SRC_MODULAR_ROOFS) as maplibregl.GeoJSONSource | undefined;
+        if (!wallsSrc || !roofsSrc) return;
+
+        if (!latestRef.current.is3D || map.getZoom() < 13.8) {
+          wallsSrc.setData(emptyFC());
+          roofsSrc.setData(emptyFC());
+          return;
+        }
+
+        const { wallsFC, roofsFC } = buildModularBuildingGeoJSON(map);
+        wallsSrc.setData(wallsFC);
+        roofsSrc.setData(roofsFC);
+      };
+
+      let modularTimer: number | null = null;
+      const scheduleModularRebuild = (delayMs = 150) => {
+        if (modularTimer) window.clearTimeout(modularTimer);
+        modularTimer = window.setTimeout(() => {
+          modularTimer = null;
+          rebuildModularBuildings();
+        }, delayMs);
+      };
+
+      map.on('styleimagemissing', (e) => {
+        if (e.id.startsWith('craft_')) {
+          registerThemeTextures(map, latestRef.current.theme);
+        }
+      });
+
+      map.on('style.load', () => {
+        styleReadyRef.current = true;
+        registerThemeTextures(map, latestRef.current.theme);
+        syncOverlays(map);
+        scheduleModularRebuild(120);
+      });
+
+      map.on('sourcedata', (e) => {
+        if (
+          e.sourceId === 'openmaptiles' &&
+          e.isSourceLoaded &&
+          latestRef.current.is3D &&
+          map.getZoom() >= 13.8
+        ) {
+          scheduleModularRebuild(180);
+        }
+      });
+
+      map.on('moveend', () => scheduleModularRebuild(80));
+      map.on('idle', () => {
+        if (latestRef.current.is3D && map.getZoom() >= 13.8) {
+          const wallsSrc = map.getSource(SRC_MODULAR_WALLS) as maplibregl.GeoJSONSource | undefined;
+          // Ensure initial build completes even if sourcedata fired early
+          if (wallsSrc && (wallsSrc as any)._data?.features?.length === 0) {
+            rebuildModularBuildings();
+          }
+        }
+      });
+
+      const emitViewport = () => {
+        const c = map.getCenter();
+        latestRef.current.onViewportChange({
+          lng: c.lng,
+          lat: c.lat,
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+        });
+      };
+
+      map.on('move', emitViewport);
+      map.on('load', () => {
+        emitViewport();
+        scheduleModularRebuild(80);
+      });
+
+      map.on('dragstart', () => {
+        latestRef.current.onUserDragMap();
+      });
+
+      map.on('click', async (e) => {
+        const coords: Coordinates = { lng: e.lngLat.lng, lat: e.lngLat.lat };
+        popupRef.current?.remove();
+
+        const wrapper = document.createElement('div');
+        const titleEl = document.createElement('div');
+        titleEl.className = 'popup-title';
+        titleEl.textContent = '위치 확인 중...';
+
+        const addrEl = document.createElement('div');
+        addrEl.className = 'popup-addr';
+        addrEl.textContent = `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
+
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'popup-actions';
+
+        const btnOrigin = document.createElement('button');
+        btnOrigin.className = 'mc-btn mc-btn-emerald';
+        btnOrigin.textContent = '출발지';
+
+        const btnDest = document.createElement('button');
+        btnDest.className = 'mc-btn mc-btn-danger';
+        btnDest.textContent = '도착지';
+
+        actionsEl.appendChild(btnOrigin);
+        actionsEl.appendChild(btnDest);
+        wrapper.appendChild(titleEl);
+        wrapper.appendChild(addrEl);
+        wrapper.appendChild(actionsEl);
+
+        let resolvedPlace: PlaceResult = {
+          id: `pin-${coords.lat.toFixed(5)}-${coords.lng.toFixed(5)}`,
+          name: '선택 위치',
+          address: `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`,
+          coords,
+          source: 'pin',
+        };
+
+        const popup = new maplibregl.Popup({ offset: 12, maxWidth: '280px' })
+          .setLngLat([coords.lng, coords.lat])
+          .setDOMContent(wrapper)
+          .addTo(map);
+        popupRef.current = popup;
+
+        btnOrigin.addEventListener('click', () => {
+          latestRef.current.onSelectOrigin(resolvedPlace);
+          popup.remove();
+        });
+        btnDest.addEventListener('click', () => {
+          latestRef.current.onSelectDestination(resolvedPlace);
+          popup.remove();
+        });
+
+        const place = await reverseGeocode(coords);
+        resolvedPlace = place;
+        titleEl.textContent = place.name;
+        addrEl.textContent = place.address;
+      });
+
+      return () => {
+        if (modularTimer) window.clearTimeout(modularTimer);
+        popupRef.current?.remove();
+        map.remove();
+        mapRef.current = null;
+        styleReadyRef.current = false;
+      };
+    }, []);
+
+    // Hot-swap theme / 3D-2D style cleanly without losing route overlays
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const nextKey = `${theme.id}:${is3D ? '3d' : '2d'}`;
+      if (appliedStyleKeyRef.current === nextKey) return;
+
+      appliedStyleKeyRef.current = nextKey;
+      styleReadyRef.current = false;
+      map.setStyle(buildMapStyle(theme, is3D), { diff: false });
+      map.easeTo({ pitch: is3D ? 56 : 0, duration: 480 });
+    }, [theme, is3D]);
+
+    // Sync route, beacons, and live player position
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      syncOverlays(map);
+    }, [origin, destination, route, liveNav.position, liveNav.bearing, liveNav.traveledDistance]);
+
+    // Smoothly follow player camera during simulation / GPS
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || !liveNav.followCamera || !liveNav.position) return;
+      if (liveNav.status !== 'simulating' && liveNav.status !== 'gps') return;
+
+      const now = performance.now();
+      if (now - lastCameraFollowRef.current < 120) return;
+      lastCameraFollowRef.current = now;
+
+      const c = map.getCenter();
+      const dist = haversineMeters({ lng: c.lng, lat: c.lat }, liveNav.position);
+      map.easeTo({
+        center: [liveNav.position.lng, liveNav.position.lat],
+        bearing: liveNav.bearing,
+        pitch: is3D ? 60 : 0,
+        zoom: Math.max(map.getZoom(), 16.4),
+        duration: dist > 150 ? 600 : 180,
+        easing: (t) => t,
+      });
+    }, [liveNav.position, liveNav.bearing, liveNav.followCamera, liveNav.status, is3D]);
+
+    return <div ref={containerRef} className="map-container" aria-label="크래프트내비 3D 지도" />;
+  },
+);

@@ -1,0 +1,579 @@
+import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import type { GameThemePack, TextureMap } from '../types/map';
+import {
+  createBeaconPinSprite,
+  createPlayerArrowSprite,
+} from '../textures/pixelCanvas';
+
+const TEXTURE_PREFIX = 'craft_';
+
+export function texId(key: keyof TextureMap): string {
+  return `${TEXTURE_PREFIX}${key}`;
+}
+
+export const SPRITE_ORIGIN = 'craft_sprite_origin';
+export const SPRITE_DEST = 'craft_sprite_dest';
+export const SPRITE_PLAYER = 'craft_sprite_player';
+
+/**
+ * Registers all procedural pixel textures and navigation sprites into the
+ * current MapLibre style. Must be called on every `style.load` because
+ * `map.setStyle(...)` clears previously registered images.
+ */
+export function registerThemeTextures(map: MapLibreMap, theme: GameThemePack): void {
+  const keys = Object.keys(theme.textures) as Array<keyof TextureMap>;
+  for (const key of keys) {
+    const id = texId(key);
+    const imgData = theme.textures[key];
+    if (map.hasImage(id)) {
+      map.updateImage(id, imgData);
+    } else {
+      map.addImage(id, imgData, { pixelRatio: 2 });
+    }
+  }
+
+  // Origin beacon (Emerald block pin)
+  const originImg = createBeaconPinSprite('#22c55e', '#86efac', '#15803d');
+  if (map.hasImage(SPRITE_ORIGIN)) map.updateImage(SPRITE_ORIGIN, originImg);
+  else map.addImage(SPRITE_ORIGIN, originImg, { pixelRatio: 2 });
+
+  // Destination beacon (Redstone / Diamond-red block pin)
+  const destImg = createBeaconPinSprite('#ef4444', '#fca5a5', '#991b1b');
+  if (map.hasImage(SPRITE_DEST)) map.updateImage(SPRITE_DEST, destImg);
+  else map.addImage(SPRITE_DEST, destImg, { pixelRatio: 2 });
+
+  // Player directional arrow matched to theme route core color
+  const playerImg = createPlayerArrowSprite(
+    theme.palette.routeCore,
+    theme.palette.routeCasing,
+    '#ffffff',
+  );
+  if (map.hasImage(SPRITE_PLAYER)) map.updateImage(SPRITE_PLAYER, playerImg);
+  else map.addImage(SPRITE_PLAYER, playerImg, { pixelRatio: 2 });
+}
+
+const KO_NAME_EXPR: any = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+
+/**
+ * Generates a complete MapLibre GL StyleSpecification backed by OpenFreeMap
+ * vector tiles (OpenMapTiles schema) and Hangul-capable Noto Sans glyphs.
+ */
+export function buildMapStyle(theme: GameThemePack, is3D: boolean): StyleSpecification {
+  const p = theme.palette;
+
+  const layers: StyleSpecification['layers'] = [
+    // --- BASE TERRAIN ---
+    {
+      id: 'bg-fallback',
+      type: 'background',
+      paint: {
+        'background-color': p.bgFallback,
+        'background-pattern': texId('grass'),
+      },
+    },
+    {
+      id: 'landcover-farmland',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'farmland'],
+      paint: {
+        'fill-pattern': texId('farmland'),
+        'fill-opacity': 0.95,
+      },
+    },
+    {
+      id: 'landcover-sand',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'sand'],
+      paint: {
+        'fill-pattern': texId('sand'),
+      },
+    },
+    {
+      id: 'landuse-residential',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['residential', 'suburb', 'neighbourhood']]],
+      paint: {
+        'fill-pattern': texId('residential'),
+        'fill-opacity': 0.72,
+      },
+    },
+    {
+      id: 'landuse-commercial',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['commercial', 'retail', 'school', 'university', 'college', 'hospital']]],
+      paint: {
+        'fill-pattern': texId('commercial'),
+        'fill-opacity': 0.78,
+      },
+    },
+    {
+      id: 'landuse-industrial',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['industrial', 'railway', 'quarry']]],
+      paint: {
+        'fill-pattern': texId('industrial'),
+        'fill-opacity': 0.85,
+      },
+    },
+    {
+      id: 'landcover-grass',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['in', ['get', 'class'], ['literal', ['grass', 'wetland']]],
+      paint: {
+        'fill-pattern': texId('grassWild'),
+        'fill-opacity': 0.92,
+      },
+    },
+    {
+      id: 'landcover-wood',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landcover',
+      filter: ['==', ['get', 'class'], 'wood'],
+      paint: {
+        'fill-pattern': texId('forest'),
+      },
+    },
+    {
+      id: 'park-fill',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'park',
+      paint: {
+        'fill-pattern': texId('park'),
+        'fill-opacity': 0.85,
+      },
+    },
+    {
+      id: 'landuse-pitch',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'landuse',
+      filter: ['in', ['get', 'class'], ['literal', ['pitch', 'stadium', 'playground', 'cemetery', 'grass']]],
+      paint: {
+        'fill-pattern': texId('park'),
+      },
+    },
+    // --- WATER ---
+    {
+      id: 'waterway-line',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'waterway',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': p.waterLine,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4, 17, 10],
+      },
+    },
+    {
+      id: 'water-fill',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'water',
+      filter: ['!=', ['get', 'intermittent'], 1],
+      paint: {
+        'fill-pattern': texId('water'),
+      },
+    },
+    // --- BOUNDARIES ---
+    {
+      id: 'boundary-admin',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'boundary',
+      filter: ['<=', ['get', 'admin_level'], 6],
+      paint: {
+        'line-color': p.boundary,
+        'line-opacity': 0.35,
+        'line-width': 1.2,
+        'line-dasharray': [3, 3],
+      },
+    },
+    // --- AEROWAYS ---
+    {
+      id: 'aeroway-runway',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'aeroway',
+      filter: ['==', ['get', 'class'], 'runway'],
+      paint: {
+        'line-pattern': texId('roadHighway'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 28],
+      },
+    },
+    // --- ROADS: FOOTPATHS & ALLEYS ---
+    {
+      id: 'road-path-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 14,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-opacity': 0.45,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 2, 16, 4.5, 18, 9],
+      },
+    },
+    {
+      id: 'road-path-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 14,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['path', 'pedestrian', 'track']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadPath'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.4, 16, 3.2, 18, 6.8],
+      },
+    },
+    {
+      id: 'road-minor-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 12.5,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.8, 15, 6, 17, 13, 19, 24],
+      },
+    },
+    {
+      id: 'road-minor-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 12.5,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['minor', 'service']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadMinor'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1.1, 15, 4.4, 17, 10, 19, 20],
+      },
+    },
+    // --- ROADS: ARTERIAL (secondary / tertiary / primary) ---
+    {
+      id: 'road-primary-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 12, 4.5, 15, 13, 17, 25, 19, 44],
+      },
+    },
+    {
+      id: 'road-primary-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['tertiary', 'secondary', 'primary']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadPrimary'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 12, 3.2, 15, 10.2, 17, 20.5, 19, 38],
+      },
+    },
+    {
+      id: 'road-primary-dash',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 14.5,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['primary', 'secondary']]]],
+      paint: {
+        'line-color': p.primaryLineMark,
+        'line-opacity': 0.72,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 14.5, 0.8, 17, 1.6],
+        'line-dasharray': [2.5, 3],
+      },
+    },
+    // --- ROADS: HIGHWAY (motorway / trunk) ---
+    {
+      id: 'road-highway-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': p.roadCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.6, 10, 4.5, 13, 10, 15, 18, 17, 32, 19, 54],
+      },
+    },
+    {
+      id: 'road-highway-fill',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['!=', ['get', 'brunnel'], 'bridge'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-pattern': texId('roadHighway'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 3.2, 13, 7.6, 15, 14.5, 17, 26.5, 19, 46],
+      },
+    },
+    {
+      id: 'road-highway-dash',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 12,
+      filter: ['all', ['!=', ['get', 'brunnel'], 'tunnel'], ['in', ['get', 'class'], ['literal', ['motorway', 'trunk']]]],
+      paint: {
+        'line-color': p.highwayLineMark,
+        'line-opacity': 0.9,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 1.8],
+        'line-dasharray': [2.2, 2.2],
+      },
+    },
+    // --- BRIDGES (Wooden/Stone deck styling) ---
+    {
+      id: 'road-bridge-casing',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['==', ['get', 'brunnel'], 'bridge'],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-color': p.bridgeCasing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 14, 11, 17, 26],
+      },
+    },
+    {
+      id: 'road-bridge-deck',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      filter: ['==', ['get', 'brunnel'], 'bridge'],
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: {
+        'line-pattern': texId('bridgeDeck'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 8, 17, 20],
+      },
+    },
+    // --- RAILWAYS (Minecart Rails!) ---
+    {
+      id: 'rail-track',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'transportation',
+      minzoom: 11,
+      filter: [
+        'all',
+        ['!=', ['get', 'brunnel'], 'tunnel'],
+        ['==', ['get', 'class'], 'rail'],
+      ],
+      paint: {
+        'line-pattern': texId('rail'),
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 15, 7, 18, 13],
+      },
+    },
+  ];
+
+  // --- BUILDINGS (2D footprints + contact shadow; modular 3D voxels injected in MapCanvas) ---
+  if (is3D) {
+    // Low-zoom (z12.5 - 14.0): crisp windowless roof textures
+    layers.push({
+      id: 'building-2d-low',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 12.5,
+      maxzoom: 14.0,
+      paint: {
+        'fill-pattern': [
+          'case',
+          ['>', ['coalesce', ['get', 'render_height'], 10], 80],
+          texId('roofQuartz'),
+          ['>', ['coalesce', ['get', 'render_height'], 10], 22],
+          texId('roofConcrete'),
+          ['>', ['coalesce', ['get', 'render_height'], 10], 13],
+          texId('roofStone'),
+          texId('roofWood'),
+        ],
+        'fill-opacity': 0.9,
+      },
+    });
+    // High-zoom (z >= 14.0): subtle ground contact shadow keeps building tiles loaded for querySourceFeatures
+    layers.push({
+      id: 'building-2d-shadow',
+      type: 'fill',
+      source: 'openmaptiles',
+      'source-layer': 'building',
+      minzoom: 14.0,
+      paint: {
+        'fill-color': '#141210',
+        'fill-opacity': 0.24,
+      },
+    });
+  } else {
+    layers.push(
+      {
+        id: 'building-2d-outline',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        minzoom: 13,
+        paint: {
+          'line-color': p.roadCasing,
+          'line-width': 1,
+          'line-opacity': 0.6,
+        },
+      },
+      {
+        id: 'building-2d-fill',
+        type: 'fill',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        minzoom: 13,
+        paint: {
+          'fill-pattern': [
+            'case',
+            ['>', ['coalesce', ['get', 'render_height'], 10], 80],
+            texId('roofQuartz'),
+            ['>', ['coalesce', ['get', 'render_height'], 10], 22],
+            texId('roofConcrete'),
+            ['>', ['coalesce', ['get', 'render_height'], 10], 13],
+            texId('roofStone'),
+            texId('roofTerracotta'),
+          ],
+          'fill-opacity': 0.95,
+        },
+      },
+    );
+  }
+
+  // --- KOREAN-FIRST LABELS ---
+  layers.push(
+    {
+      id: 'water-name-label',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'water_name',
+      layout: {
+        'text-field': KO_NAME_EXPR,
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 14, 15],
+        'text-letter-spacing': 0.08,
+      },
+      paint: {
+        'text-color': '#dff4ff',
+        'text-halo-color': '#0b2247',
+        'text-halo-width': 2.2,
+      },
+    },
+    {
+      id: 'road-name-label',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'transportation_name',
+      minzoom: 13.5,
+      layout: {
+        'symbol-placement': 'line',
+        'text-field': KO_NAME_EXPR,
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 10.5, 17, 13.5],
+        'symbol-spacing': 260,
+      },
+      paint: {
+        'text-color': p.labelSubText,
+        'text-halo-color': p.labelHalo,
+        'text-halo-width': 2,
+      },
+    },
+    {
+      id: 'poi-label',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'poi',
+      minzoom: 14.8,
+      filter: ['<=', ['coalesce', ['get', 'rank'], 10], 8],
+      layout: {
+        'text-field': KO_NAME_EXPR,
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14.8, 10.5, 17, 12.5],
+        'text-max-width': 9,
+        'text-padding': 8,
+      },
+      paint: {
+        'text-color': p.poiText,
+        'text-halo-color': p.poiHalo,
+        'text-halo-width': 2,
+      },
+    },
+    {
+      id: 'place-neighbourhood-label',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'place',
+      minzoom: 11.5,
+      filter: ['in', ['get', 'class'], ['literal', ['suburb', 'quarter', 'neighbourhood']]],
+      layout: {
+        'text-field': KO_NAME_EXPR,
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 11.5, 15, 14.5],
+      },
+      paint: {
+        'text-color': p.labelText,
+        'text-halo-color': p.labelHalo,
+        'text-halo-width': 2.2,
+      },
+    },
+    {
+      id: 'place-city-label',
+      type: 'symbol',
+      source: 'openmaptiles',
+      'source-layer': 'place',
+      filter: ['in', ['get', 'class'], ['literal', ['city', 'town']]],
+      layout: {
+        'text-field': KO_NAME_EXPR,
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 5, 12, 10, 18, 14, 22],
+      },
+      paint: {
+        'text-color': p.labelText,
+        'text-halo-color': p.labelHalo,
+        'text-halo-width': 2.6,
+      },
+    },
+  );
+
+  return {
+    version: 8,
+    name: `CraftNavi - ${theme.name}`,
+    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    light: {
+      anchor: 'viewport',
+      color: p.lightColor,
+      intensity: p.lightIntensity,
+      position: p.lightPosition,
+    },
+    sources: {
+      openmaptiles: {
+        type: 'vector',
+        url: 'https://tiles.openfreemap.org/planet',
+      },
+    },
+    layers,
+  };
+}

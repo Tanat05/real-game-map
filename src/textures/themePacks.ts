@@ -1,0 +1,995 @@
+import type { GameThemePack, TextureMap, ThemeId } from '../types/map';
+import {
+  drawBeaconBlock,
+  drawGiwaRoof,
+  drawModularWall,
+  drawShingleRoof,
+  drawSlabRoof,
+  PixelGrid,
+} from './pixelCanvas';
+
+function makeRailTexture(
+  bedColors: string[],
+  wood: string,
+  woodDark: string,
+  steel: string,
+  steelBright: string,
+  seed: number,
+): ImageData {
+  const g = new PixelGrid(16);
+  g.scatter(bedColors, seed, 1);
+  for (let y = 1; y < 16; y += 4) {
+    g.rect(1, y, 14, 2, wood);
+    g.rect(1, y + 1, 14, 1, woodDark);
+  }
+  g.rect(3, 0, 2, 16, steel);
+  g.rect(3, 0, 1, 16, steelBright);
+  g.rect(11, 0, 2, 16, steel);
+  g.rect(11, 0, 1, 16, steelBright);
+  return g.toImageData(64);
+}
+
+interface ModularStyleConfig {
+  seed: number;
+  baseCobble: string[];
+  baseMortar: string;
+  // Wood cottage
+  woodPlanks: string[];
+  woodSeam: string;
+  woodHighlight: string;
+  woodPilaster: string;
+  woodPilasterShade: string;
+  // Brick villa
+  brickColors: string[];
+  brickMortar: string;
+  brickHighlight: string;
+  brickPilaster: string;
+  brickPilasterShade: string;
+  // Civic / Palace hall
+  hallColors: string[];
+  hallMortar: string;
+  hallHighlight: string;
+  hallPilaster: string;
+  hallPilasterShade: string;
+  // Korean Apartment
+  aptColors: string[];
+  aptMortar: string;
+  aptHighlight: string;
+  aptPilaster: string;
+  aptPilasterShade: string;
+  // Skyscraper Tower
+  towerWall: string;
+  towerSlab: string;
+  towerHighlight: string;
+  towerPilaster: string;
+  towerPilasterShade: string;
+  // Crown / penthouse
+  crownColors: string[];
+  crownMortar: string;
+  // Glass & Night lighting
+  frameColor: string;
+  sillColor: string;
+  glassColors: string[];
+  glintColor: string;
+  glassDark: string;
+  litChance?: number;
+  litColors?: string[];
+  // Windowless roofs
+  roofWoodColors: string[];
+  roofWoodSeam: string;
+  roofWoodHi: string;
+  roofTerraColors: string[];
+  roofTerraSeam: string;
+  roofTerraHi: string;
+  roofGiwaBase: string;
+  roofGiwaRidge: string;
+  roofGiwaValley: string;
+  roofGiwaHi: string;
+  roofStoneColors: string[];
+  roofStoneSeam: string;
+  roofStoneHi: string;
+  roofConcColors: string[];
+  roofConcSeam: string;
+  roofConcHi: string;
+  roofQuartzColors: string[];
+  roofQuartzSeam: string;
+  roofQuartzHi: string;
+  beaconOuter: string;
+  beaconMid: string;
+  beaconCore: string;
+  beaconCenter: string;
+}
+
+function buildModularBuildingTextures(cfg: ModularStyleConfig) {
+  const s = cfg.seed;
+
+  // Ground foundation (windowless cobblestone/stone plinth)
+  const bldgBase = new PixelGrid(16);
+  bldgBase.cobblestone(cfg.baseCobble, cfg.baseMortar, s + 1);
+
+  // Small House: Oak/spruce planks + timber corner beams + small framed windows
+  const wallWood = new PixelGrid(32);
+  wallWood.planks(cfg.woodPlanks, cfg.woodSeam, cfg.woodHighlight, s + 2);
+  drawModularWall(wallWood, {
+    slabColor: cfg.woodPilasterShade,
+    slabHighlight: cfg.woodPilaster,
+    pilasterColor: cfg.woodPilaster,
+    pilasterShade: cfg.woodPilasterShade,
+    frameColor: cfg.woodPilasterShade,
+    sillColor: cfg.sillColor,
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 2,
+    cols: 2,
+    winW: 4,
+    winH: 4,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: cfg.litChance,
+    litColors: cfg.litColors,
+    seed: s + 3,
+  });
+
+  // Townhouse / Villa: Red brick masonry + stone sills + neat windows
+  const wallBrick = new PixelGrid(32);
+  wallBrick.bricks(cfg.brickColors, cfg.brickMortar, s + 4, 8, 4, cfg.brickHighlight);
+  drawModularWall(wallBrick, {
+    slabColor: cfg.brickPilaster,
+    slabHighlight: cfg.sillColor,
+    pilasterColor: cfg.brickPilaster,
+    pilasterShade: cfg.brickPilasterShade,
+    frameColor: cfg.frameColor,
+    sillColor: cfg.sillColor,
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 2,
+    cols: 3,
+    winW: 4,
+    winH: 5,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: cfg.litChance,
+    litColors: cfg.litColors,
+    seed: s + 5,
+  });
+
+  // Civic / Palace Hall: Stone/plaster walls + classical column pilasters
+  const wallHall = new PixelGrid(32);
+  wallHall.bricks(cfg.hallColors, cfg.hallMortar, s + 6, 8, 8, cfg.hallHighlight);
+  drawModularWall(wallHall, {
+    slabColor: cfg.hallPilaster,
+    slabHighlight: cfg.hallHighlight,
+    pilasterColor: cfg.hallPilaster,
+    pilasterShade: cfg.hallPilasterShade,
+    frameColor: cfg.frameColor,
+    sillColor: cfg.hallHighlight,
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 2,
+    cols: 4,
+    winW: 3,
+    winH: 5,
+    pilasterWidth: 2,
+    slabHeight: 3,
+    litChance: cfg.litChance,
+    litColors: cfg.litColors,
+    seed: s + 7,
+  });
+
+  // Korean Apartment: Smooth stone/diorite courses + tidy rhythmic windows
+  const wallApartment = new PixelGrid(32);
+  wallApartment.bricks(cfg.aptColors, cfg.aptMortar, s + 8, 8, 4, cfg.aptHighlight);
+  drawModularWall(wallApartment, {
+    slabColor: cfg.aptPilaster,
+    slabHighlight: cfg.aptHighlight,
+    pilasterColor: cfg.aptPilaster,
+    pilasterShade: cfg.aptPilasterShade,
+    frameColor: cfg.frameColor,
+    sillColor: cfg.aptHighlight,
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 4,
+    cols: 4,
+    winW: 3,
+    winH: 3,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: cfg.litChance,
+    litColors: cfg.litColors,
+    seed: s + 9,
+  });
+
+  // Skyscraper Tower: Quartz/steel mullions + crisp framed glass bays
+  const wallTower = new PixelGrid(32);
+  wallTower.fill(cfg.towerWall);
+  drawModularWall(wallTower, {
+    slabColor: cfg.towerSlab,
+    slabHighlight: cfg.towerHighlight,
+    pilasterColor: cfg.towerPilaster,
+    pilasterShade: cfg.towerPilasterShade,
+    frameColor: cfg.towerPilasterShade,
+    sillColor: cfg.towerHighlight,
+    glassColors: cfg.glassColors,
+    glintColor: cfg.glintColor,
+    glassDark: cfg.glassDark,
+    rows: 4,
+    cols: 4,
+    winW: 4,
+    winH: 4,
+    pilasterWidth: 2,
+    slabHeight: 2,
+    litChance: cfg.litChance,
+    litColors: cfg.litColors,
+    seed: s + 10,
+  });
+
+  // Rooftop mechanical / stairwell crown block (windowless!)
+  const wallCrown = new PixelGrid(16);
+  wallCrown.bricks(cfg.crownColors, cfg.crownMortar, s + 11, 8, 4);
+  // Subtle louver vent stripes
+  wallCrown.rect(3, 5, 10, 1, cfg.crownMortar);
+  wallCrown.rect(3, 7, 10, 1, cfg.crownMortar);
+  wallCrown.rect(3, 9, 10, 1, cfg.crownMortar);
+
+  // --- WINDOWLESS ROOFS ---
+  const roofWood = new PixelGrid(16);
+  drawShingleRoof(roofWood, cfg.roofWoodColors, cfg.roofWoodSeam, cfg.roofWoodHi, s + 12);
+
+  const roofTerracotta = new PixelGrid(16);
+  drawShingleRoof(roofTerracotta, cfg.roofTerraColors, cfg.roofTerraSeam, cfg.roofTerraHi, s + 13);
+
+  const roofGiwa = new PixelGrid(16);
+  drawGiwaRoof(roofGiwa, cfg.roofGiwaBase, cfg.roofGiwaRidge, cfg.roofGiwaValley, cfg.roofGiwaHi, s + 14);
+
+  const roofStone = new PixelGrid(16);
+  drawSlabRoof(roofStone, cfg.roofStoneColors, cfg.roofStoneSeam, cfg.roofStoneHi, s + 15, 8);
+
+  const roofConcrete = new PixelGrid(16);
+  drawSlabRoof(roofConcrete, cfg.roofConcColors, cfg.roofConcSeam, cfg.roofConcHi, s + 16, 8);
+
+  const roofQuartz = new PixelGrid(16);
+  drawSlabRoof(roofQuartz, cfg.roofQuartzColors, cfg.roofQuartzSeam, cfg.roofQuartzHi, s + 17, 8);
+
+  const roofBeacon = new PixelGrid(16);
+  drawBeaconBlock(roofBeacon, cfg.beaconOuter, cfg.beaconMid, cfg.beaconCore, cfg.beaconCenter);
+
+  return {
+    bldgBase: bldgBase.toImageData(64),
+    wallWood: wallWood.toImageData(64),
+    wallBrick: wallBrick.toImageData(64),
+    wallHall: wallHall.toImageData(64),
+    wallApartment: wallApartment.toImageData(64),
+    wallTower: wallTower.toImageData(64),
+    wallCrown: wallCrown.toImageData(64),
+    roofWood: roofWood.toImageData(64),
+    roofTerracotta: roofTerracotta.toImageData(64),
+    roofGiwa: roofGiwa.toImageData(64),
+    roofStone: roofStone.toImageData(64),
+    roofConcrete: roofConcrete.toImageData(64),
+    roofQuartz: roofQuartz.toImageData(64),
+    roofBeacon: roofBeacon.toImageData(64),
+  };
+}
+
+function makeMinecraftOverworld(): GameThemePack {
+  const grass = new PixelGrid(16);
+  grass.scatter(['#6ca83b', '#79b546', '#619832', '#82bd50', '#5b8f2e'], 101);
+  grass.speckle(['#8fc95b', '#528029'], 18, 102);
+
+  const grassWild = new PixelGrid(16);
+  grassWild.scatter(['#6ea83d', '#7ab548', '#629834', '#84be52'], 103);
+  grassWild.speckle(['#f8e448', '#f6f7fa', '#e55c4d', '#8fd159'], 16, 104);
+
+  const forest = new PixelGrid(16);
+  forest.scatter(['#2f6c23', '#397c29', '#255a1b', '#418c2f', '#1f4916'], 105);
+  forest.speckle(['#4ea138', '#1a3d12', '#523b26'], 20, 106);
+
+  const park = new PixelGrid(16);
+  park.scatter(['#59a93c', '#69ba48', '#4d9633', '#74c451'], 107);
+  park.speckle(['#ffd94a', '#93dc63', '#f5f5f5'], 14, 108);
+
+  const water = new PixelGrid(16);
+  water.liquid(['#2e6bd6', '#3374e0', '#2a62c9', '#3b7ef0'], '#4c94ff', 109, '#8cc2ff');
+
+  const sand = new PixelGrid(16);
+  sand.scatter(['#e3d59c', '#dbd096', '#ebdfa8', '#d4c385'], 111);
+  sand.speckle(['#f2e8bc', '#c9b778'], 16, 112);
+
+  const farmland = new PixelGrid(16);
+  for (let y = 0; y < 16; y++) {
+    const furrow = y % 4 === 0;
+    for (let x = 0; x < 16; x++) {
+      farmland.set(x, y, furrow ? '#593d25' : (x + y) % 3 === 0 ? '#7a5534' : '#6b492c');
+    }
+  }
+  farmland.speckle(['#8a6340', '#4f351e', '#659936'], 10, 113);
+
+  const residential = new PixelGrid(16);
+  residential.scatter(['#7c9e64', '#86a66e', '#72945a', '#94948a'], 114);
+  residential.speckle(['#a3a39b', '#6a8a52'], 16, 115);
+
+  const commercial = new PixelGrid(16);
+  commercial.bricks(['#a8a8a4', '#9e9e9a', '#b3b2ad'], '#82827d', 116, 8, 8, '#bcbcb6');
+
+  const industrial = new PixelGrid(16);
+  industrial.scatter(['#7f8387', '#75797d', '#8c9094', '#6d7175'], 118);
+  industrial.speckle(['#989da1', '#5f6367'], 20, 119);
+
+  const roadHighway = new PixelGrid(16);
+  roadHighway.scatter(['#3d4047', '#444850', '#363940', '#4b4f58'], 120);
+  roadHighway.speckle(['#525660', '#2d3036'], 18, 121);
+
+  const roadPrimary = new PixelGrid(16);
+  roadPrimary.scatter(['#6b6e73', '#73767b', '#62656a', '#7c7f84'], 122);
+  roadPrimary.speckle(['#888b90', '#54575c'], 18, 123);
+
+  const roadMinor = new PixelGrid(16);
+  roadMinor.cobblestone(['#8e8e8e', '#7e7e7e', '#9c9c9c', '#747474'], '#595959', 124);
+
+  const roadPath = new PixelGrid(16);
+  roadPath.scatter(['#b89554', '#ab8848', '#c4a05e', '#9d7c3f'], 126);
+  roadPath.speckle(['#d1ae6c', '#8f7036'], 18, 127);
+
+  const bridgeDeck = new PixelGrid(16);
+  bridgeDeck.planks(['#a37b4b', '#967042', '#ad8452'], '#694d2c', '#bd9560', 128);
+
+  const bldg = buildModularBuildingTextures({
+    seed: 130,
+    baseCobble: ['#8c8f91', '#7d8082', '#9b9ea0', '#707375'],
+    baseMortar: '#525457',
+    woodPlanks: ['#c49d68', '#b8905c', '#cca672'],
+    woodSeam: '#8a693f',
+    woodHighlight: '#d9b580',
+    woodPilaster: '#694a2b',
+    woodPilasterShade: '#4a331d',
+    brickColors: ['#ab5541', '#9e4b38', '#b85e49', '#944332'],
+    brickMortar: '#cfc6ba',
+    brickHighlight: '#c9715b',
+    brickPilaster: '#96928b',
+    brickPilasterShade: '#6e6a64',
+    hallColors: ['#d6cec0', '#ccc3b4', '#dfd8cc'],
+    hallMortar: '#aba396',
+    hallHighlight: '#ebe4d8',
+    hallPilaster: '#9e3e33', // Traditional Dancheong red-wood pillar accent
+    hallPilasterShade: '#6e2820',
+    aptColors: ['#dbd8d0', '#d1cec6', '#e3e0d8'],
+    aptMortar: '#b0ada6',
+    aptHighlight: '#f0ede6',
+    aptPilaster: '#b5b2aa',
+    aptPilasterShade: '#8c8982',
+    towerWall: '#dfddd7',
+    towerSlab: '#c7c4bc',
+    towerHighlight: '#f2f0eb',
+    towerPilaster: '#a8a6a0',
+    towerPilasterShade: '#7d7b76',
+    crownColors: ['#8c9296', '#80868a', '#989ea3'],
+    crownMortar: '#5a6063',
+    frameColor: '#4c5359',
+    sillColor: '#e8e4dc',
+    glassColors: ['#6bc4e3', '#56b3d4', '#7ed0eb'],
+    glintColor: '#d9f8ff',
+    glassDark: '#36829e',
+    roofWoodColors: ['#704c2c', '#634225', '#7d5632'],
+    roofWoodSeam: '#422c18',
+    roofWoodHi: '#8f653d',
+    roofTerraColors: ['#b5593c', '#a64e33', '#c46445'],
+    roofTerraSeam: '#753420',
+    roofTerraHi: '#d47959',
+    roofGiwaBase: '#3d4752',
+    roofGiwaRidge: '#525f6d',
+    roofGiwaValley: '#242b33',
+    roofGiwaHi: '#6b7b8c',
+    roofStoneColors: ['#a3a6a8', '#999c9e', '#adb0b3'],
+    roofStoneSeam: '#6f7275',
+    roofStoneHi: '#c4c7c9',
+    roofConcColors: ['#8f9396', '#868a8d', '#999da1'],
+    roofConcSeam: '#63676b',
+    roofConcHi: '#b0b4b8',
+    roofQuartzColors: ['#dcd9d2', '#d1cec7', '#e6e3dc'],
+    roofQuartzSeam: '#a8a59e',
+    roofQuartzHi: '#f5f2eb',
+    beaconOuter: '#6b858a',
+    beaconMid: '#8ef0f7',
+    beaconCore: '#d9ffff',
+    beaconCenter: '#ffffff',
+  });
+
+  const textures: Record<keyof TextureMap, ImageData> = {
+    grass: grass.toImageData(64),
+    grassWild: grassWild.toImageData(64),
+    forest: forest.toImageData(64),
+    park: park.toImageData(64),
+    water: water.toImageData(64),
+    sand: sand.toImageData(64),
+    farmland: farmland.toImageData(64),
+    residential: residential.toImageData(64),
+    commercial: commercial.toImageData(64),
+    industrial: industrial.toImageData(64),
+    roadHighway: roadHighway.toImageData(64),
+    roadPrimary: roadPrimary.toImageData(64),
+    roadMinor: roadMinor.toImageData(64),
+    roadPath: roadPath.toImageData(64),
+    rail: makeRailTexture(['#787a7d', '#86888b', '#6d6f72'], '#6e4e2d', '#4f371e', '#6f7780', '#d0d7de', 129),
+    bridgeDeck: bridgeDeck.toImageData(64),
+    ...bldg,
+  };
+
+  return {
+    id: 'minecraft-overworld',
+    name: '마크 오버월드',
+    shortName: '오버월드',
+    slotNumber: 1,
+    description: '잔디·벽돌·기와·석영 블록 모듈러 건축 테마',
+    isDark: false,
+    swatchColors: ['#79b546', '#a4523d', '#3374e0'],
+    palette: {
+      bgFallback: '#6ca83b',
+      waterLine: '#3b7ef0',
+      roadCasing: '#23262b',
+      bridgeCasing: '#593e22',
+      highwayLineMark: '#ffd54a',
+      primaryLineMark: '#f5f5f5',
+      routeCasing: '#0d262b',
+      routeCore: '#32f5e6',
+      routeGlow: '#7ffff5',
+      routePassed: '#6b7e82',
+      labelText: '#ffffff',
+      labelHalo: '#1e1b18',
+      labelSubText: '#f5f2eb',
+      poiText: '#fff3a8',
+      poiHalo: '#241e17',
+      boundary: '#ffffff',
+      lightColor: '#fff5d6',
+      lightIntensity: 0.45,
+      lightPosition: [1.3, 180, 35],
+      skyAtmosphere: '#b8dcf7',
+      uiAccent: '#4fa330',
+      uiAccentDark: '#2e6a1a',
+      uiAccentText: '#ffffff',
+    },
+    textures,
+  };
+}
+
+function makeMinecraftNight(): GameThemePack {
+  const grass = new PixelGrid(16);
+  grass.scatter(['#1d3420', '#233d27', '#182b1b', '#28452c'], 201);
+  grass.speckle(['#2f5235', '#132415'], 16, 202);
+
+  const grassWild = new PixelGrid(16);
+  grassWild.scatter(['#203824', '#26422b', '#1b301f'], 203);
+  grassWild.speckle(['#466e4a', '#a89f4e', '#4fd4c6'], 10, 204);
+
+  const forest = new PixelGrid(16);
+  forest.scatter(['#122416', '#162d1b', '#0d1c10', '#1c3622'], 205);
+
+  const park = new PixelGrid(16);
+  park.scatter(['#1a3822', '#204529', '#152e1b'], 207);
+  park.speckle(['#e8b84a', '#2d5c37'], 10, 208);
+
+  const water = new PixelGrid(16);
+  water.liquid(['#0e224d', '#11295c', '#0b1b3e', '#15326d'], '#234a8f', 209, '#497ad1');
+
+  const sand = new PixelGrid(16);
+  sand.scatter(['#5c543f', '#524b38', '#665e47'], 211);
+
+  const farmland = new PixelGrid(16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      farmland.set(x, y, y % 4 === 0 ? '#231912' : '#33251a');
+    }
+  }
+
+  const residential = new PixelGrid(16);
+  residential.scatter(['#2b332f', '#323b37', '#252c29'], 214);
+  residential.speckle(['#ffbe55', '#424d47'], 6, 215);
+
+  const commercial = new PixelGrid(16);
+  commercial.bricks(['#313640', '#2b3038', '#383e4a'], '#1c2026', 216, 8, 8);
+
+  const industrial = new PixelGrid(16);
+  industrial.scatter(['#282c33', '#22262c', '#30343c'], 218);
+
+  const roadHighway = new PixelGrid(16);
+  roadHighway.scatter(['#1c1e24', '#22252c', '#16181d'], 220);
+
+  const roadPrimary = new PixelGrid(16);
+  roadPrimary.scatter(['#2d3138', '#343840', '#262930'], 222);
+
+  const roadMinor = new PixelGrid(16);
+  roadMinor.cobblestone(['#3a3e45', '#32363c', '#43474f'], '#1b1d21', 224);
+
+  const roadPath = new PixelGrid(16);
+  roadPath.scatter(['#4d3d29', '#453624', '#57452e'], 226);
+
+  const bridgeDeck = new PixelGrid(16);
+  bridgeDeck.planks(['#4d3927', '#423021', '#57412d'], '#261b12', '#664c34', 228);
+
+  const bldg = buildModularBuildingTextures({
+    seed: 230,
+    baseCobble: ['#363b45', '#2e333c', '#404652'],
+    baseMortar: '#1b1f26',
+    woodPlanks: ['#59432f', '#4f3a29', '#634b35'],
+    woodSeam: '#36271b',
+    woodHighlight: '#70563c',
+    woodPilaster: '#38281c',
+    woodPilasterShade: '#211710',
+    brickColors: ['#57322d', '#4d2b27', '#633933'],
+    brickMortar: '#2f2826',
+    brickHighlight: '#70423b',
+    brickPilaster: '#3d4047',
+    brickPilasterShade: '#26282e',
+    hallColors: ['#4d4a47', '#45423f', '#57534f'],
+    hallMortar: '#2d2b29',
+    hallHighlight: '#66625d',
+    hallPilaster: '#662c27',
+    hallPilasterShade: '#3d1916',
+    aptColors: ['#434954', '#3b414b', '#4d5461'],
+    aptMortar: '#262a33',
+    aptHighlight: '#5c6473',
+    aptPilaster: '#353a45',
+    aptPilasterShade: '#21252e',
+    towerWall: '#2d3645',
+    towerSlab: '#202633',
+    towerHighlight: '#414c61',
+    towerPilaster: '#252c38',
+    towerPilasterShade: '#171c26',
+    crownColors: ['#313640', '#2a2e38', '#3a404d'],
+    crownMortar: '#1a1d24',
+    frameColor: '#191d26',
+    sillColor: '#484f5e',
+    glassColors: ['#1b2738', '#213045', '#162130'],
+    glintColor: '#fff9d6',
+    glassDark: '#0f1621',
+    litChance: 0.56,
+    litColors: ['#ffe07a', '#ffbe4a', '#7fe3f5'],
+    // Windowless dark night roofs!
+    roofWoodColors: ['#302218', '#291c14', '#38271c'],
+    roofWoodSeam: '#1a120d',
+    roofWoodHi: '#423022',
+    roofTerraColors: ['#4f2a22', '#45241d', '#593027'],
+    roofTerraSeam: '#2e1612',
+    roofTerraHi: '#69392e',
+    roofGiwaBase: '#1d242e',
+    roofGiwaRidge: '#2c3645',
+    roofGiwaValley: '#11161c',
+    roofGiwaHi: '#3d4b5e',
+    roofStoneColors: ['#363b45', '#2f343d', '#3e4450'],
+    roofStoneSeam: '#1e2229',
+    roofStoneHi: '#4c5261',
+    roofConcColors: ['#2c3038', '#262930', '#333842'],
+    roofConcSeam: '#181b21',
+    roofConcHi: '#404652',
+    roofQuartzColors: ['#424a59', '#3b424f', '#4b5466'],
+    roofQuartzSeam: '#252a33',
+    roofQuartzHi: '#5e697d',
+    beaconOuter: '#3d5e70',
+    beaconMid: '#6beeff',
+    beaconCore: '#fff3a8',
+    beaconCenter: '#ffffff',
+  });
+
+  return {
+    id: 'minecraft-night',
+    name: '마크 야간',
+    shortName: '야간',
+    slotNumber: 2,
+    description: '달빛과 불 켜진 창문이 빛나는 밤 모듈러 모드',
+    isDark: true,
+    swatchColors: ['#1e3823', '#2e3645', '#ffe07a'],
+    palette: {
+      bgFallback: '#182b1b',
+      waterLine: '#15326d',
+      roadCasing: '#0c0e12',
+      bridgeCasing: '#211810',
+      highwayLineMark: '#ffbe44',
+      primaryLineMark: '#a8b5cc',
+      routeCasing: '#09151c',
+      routeCore: '#38f5e6',
+      routeGlow: '#9efff7',
+      routePassed: '#42515c',
+      labelText: '#f5f8ff',
+      labelHalo: '#0d111a',
+      labelSubText: '#c5cfe0',
+      poiText: '#ffe282',
+      poiHalo: '#0c1018',
+      boundary: '#7e90ad',
+      lightColor: '#8aaeff',
+      lightIntensity: 0.35,
+      lightPosition: [1.5, 220, 40],
+      skyAtmosphere: '#131d36',
+      uiAccent: '#e0a526',
+      uiAccentDark: '#9e6d0d',
+      uiAccentText: '#14110b',
+    },
+    textures: {
+      grass: grass.toImageData(64),
+      grassWild: grassWild.toImageData(64),
+      forest: forest.toImageData(64),
+      park: park.toImageData(64),
+      water: water.toImageData(64),
+      sand: sand.toImageData(64),
+      farmland: farmland.toImageData(64),
+      residential: residential.toImageData(64),
+      commercial: commercial.toImageData(64),
+      industrial: industrial.toImageData(64),
+      roadHighway: roadHighway.toImageData(64),
+      roadPrimary: roadPrimary.toImageData(64),
+      roadMinor: roadMinor.toImageData(64),
+      roadPath: roadPath.toImageData(64),
+      rail: makeRailTexture(['#2c2e33', '#36383e'], '#3d2b1b', '#261a10', '#5b6370', '#a6b0bf', 229),
+      bridgeDeck: bridgeDeck.toImageData(64),
+      ...bldg,
+    },
+  };
+}
+
+function makeMinecraftNether(): GameThemePack {
+  const grass = new PixelGrid(16);
+  grass.scatter(['#6b2727', '#5e2020', '#782d2d', '#4f1b1b'], 301);
+  grass.speckle(['#8a3636', '#3e1414'], 18, 302);
+
+  const grassWild = new PixelGrid(16);
+  grassWild.scatter(['#7c2222', '#8f2929', '#6b1c1c'], 303);
+  grassWild.speckle(['#ff823a', '#4a1212', '#d9483b'], 14, 304);
+
+  const forest = new PixelGrid(16);
+  forest.scatter(['#226b68', '#1b5754', '#2b827d', '#154240'], 305);
+  forest.speckle(['#38b0a8', '#143836'], 16, 306);
+
+  const park = new PixelGrid(16);
+  park.scatter(['#99262c', '#821f25', '#ad2d34'], 307);
+  park.speckle(['#ff9f43', '#c73a42'], 12, 308);
+
+  const water = new PixelGrid(16);
+  water.liquid(['#cf5513', '#e06616', '#bf450f', '#f07c18'], '#ffb830', 309, '#fff099');
+
+  const sand = new PixelGrid(16);
+  sand.scatter(['#4d392d', '#423026', '#594235'], 311);
+
+  const farmland = new PixelGrid(16);
+  farmland.scatter(['#3b2a22', '#30221c', '#453229'], 313);
+
+  const residential = new PixelGrid(16);
+  residential.scatter(['#522224', '#451c1e', '#5e282b'], 314);
+
+  const commercial = new PixelGrid(16);
+  commercial.bricks(['#473c3c', '#3d3333', '#524646'], '#292020', 316, 8, 8);
+
+  const industrial = new PixelGrid(16);
+  industrial.scatter(['#383333', '#2e2929', '#423c3c'], 318);
+
+  const roadHighway = new PixelGrid(16);
+  roadHighway.scatter(['#211d24', '#2a252e', '#1a171c'], 320);
+
+  const roadPrimary = new PixelGrid(16);
+  roadPrimary.scatter(['#3c3640', '#453e4a', '#322d36'], 322);
+
+  const roadMinor = new PixelGrid(16);
+  roadMinor.cobblestone(['#4f4444', '#423838', '#5c5050'], '#241e1e', 324);
+
+  const roadPath = new PixelGrid(16);
+  roadPath.scatter(['#784830', '#6b3e29', '#855138'], 326);
+
+  const bridgeDeck = new PixelGrid(16);
+  bridgeDeck.planks(['#6b2f3f', '#5c2735', '#783647'], '#36161f', '#8c4255', 328);
+
+  const bldg = buildModularBuildingTextures({
+    seed: 330,
+    baseCobble: ['#3b3036', '#31282d', '#453940'],
+    baseMortar: '#1d161a',
+    woodPlanks: ['#783242', '#692a38', '#85394b'],
+    woodSeam: '#421923',
+    woodHighlight: '#964257',
+    woodPilaster: '#4f1e29',
+    woodPilasterShade: '#2e1017',
+    brickColors: ['#4d2228', '#421c22', '#59282f'],
+    brickMortar: '#260f13',
+    brickHighlight: '#693038',
+    brickPilaster: '#382a30',
+    brickPilasterShade: '#21181c',
+    hallColors: ['#473138', '#3c292f', '#543a42'],
+    hallMortar: '#26181c',
+    hallHighlight: '#63464f',
+    hallPilaster: '#d9a432',
+    hallPilasterShade: '#8c6619',
+    aptColors: ['#362d38', '#2e2630', '#403542'],
+    aptMortar: '#1d171f',
+    aptHighlight: '#524554',
+    aptPilaster: '#4f4052',
+    aptPilasterShade: '#2b222e',
+    towerWall: '#2b2130',
+    towerSlab: '#d9a432',
+    towerHighlight: '#ffd566',
+    towerPilaster: '#45354d',
+    towerPilasterShade: '#211926',
+    crownColors: ['#3b2a33', '#302229', '#47333d'],
+    crownMortar: '#1c1217',
+    frameColor: '#1a1116',
+    sillColor: '#7a5838',
+    glassColors: ['#45251a', '#592f1e', '#361b12'],
+    glintColor: '#fff0ad',
+    glassDark: '#24110b',
+    litChance: 0.58,
+    litColors: ['#ffae2b', '#ff7726', '#ffe066'],
+    roofWoodColors: ['#592330', '#4d1e29', '#692a39'],
+    roofWoodSeam: '#301119',
+    roofWoodHi: '#7d3445',
+    roofTerraColors: ['#6e2b20', '#5e241b', '#7d3225'],
+    roofTerraSeam: '#3b1510',
+    roofTerraHi: '#943c2d',
+    roofGiwaBase: '#2a222e',
+    roofGiwaRidge: '#3f3245',
+    roofGiwaValley: '#17121a',
+    roofGiwaHi: '#5c4966',
+    roofStoneColors: ['#403238', '#362a2f', '#4a3a41'],
+    roofStoneSeam: '#21191d',
+    roofStoneHi: '#5e4a52',
+    roofConcColors: ['#302830', '#292229', '#3b313b'],
+    roofConcSeam: '#1a151a',
+    roofConcHi: '#4f424f',
+    roofQuartzColors: ['#473440', '#3d2c37', '#543e4c'],
+    roofQuartzSeam: '#261b22',
+    roofQuartzHi: '#d9a432',
+    beaconOuter: '#946214',
+    beaconMid: '#ffae2b',
+    beaconCore: '#ffe57f',
+    beaconCenter: '#ffffff',
+  });
+
+  return {
+    id: 'minecraft-nether',
+    name: '마크 네더',
+    shortName: '네더',
+    slotNumber: 3,
+    description: '용암 강과 네더 벽돌·흑요석 요새 테마',
+    isDark: true,
+    swatchColors: ['#782d2d', '#f07c18', '#226b68'],
+    palette: {
+      bgFallback: '#5e2020',
+      waterLine: '#f07c18',
+      roadCasing: '#120e14',
+      bridgeCasing: '#36161f',
+      highwayLineMark: '#ffbe3b',
+      primaryLineMark: '#e3a59e',
+      routeCasing: '#122120',
+      routeCore: '#3cf2d7',
+      routeGlow: '#9efff0',
+      routePassed: '#574c4c',
+      labelText: '#fff3d6',
+      labelHalo: '#240f12',
+      labelSubText: '#f0c7b4',
+      poiText: '#ffd257',
+      poiHalo: '#210d10',
+      boundary: '#ff9f43',
+      lightColor: '#ffae66',
+      lightIntensity: 0.48,
+      lightPosition: [1.3, 190, 35],
+      skyAtmosphere: '#421614',
+      uiAccent: '#d9531e',
+      uiAccentDark: '#94320d',
+      uiAccentText: '#fff7e8',
+    },
+    textures: {
+      grass: grass.toImageData(64),
+      grassWild: grassWild.toImageData(64),
+      forest: forest.toImageData(64),
+      park: park.toImageData(64),
+      water: water.toImageData(64),
+      sand: sand.toImageData(64),
+      farmland: farmland.toImageData(64),
+      residential: residential.toImageData(64),
+      commercial: commercial.toImageData(64),
+      industrial: industrial.toImageData(64),
+      roadHighway: roadHighway.toImageData(64),
+      roadPrimary: roadPrimary.toImageData(64),
+      roadMinor: roadMinor.toImageData(64),
+      roadPath: roadPath.toImageData(64),
+      rail: makeRailTexture(['#382d2d', '#453838'], '#542430', '#38161f', '#876a4a', '#e8be66', 329),
+      bridgeDeck: bridgeDeck.toImageData(64),
+      ...bldg,
+    },
+  };
+}
+
+function makePixelRpg(): GameThemePack {
+  const grass = new PixelGrid(16);
+  grass.scatter(['#4eb85c', '#58c466', '#44a851', '#62cf70'], 401);
+  grass.speckle(['#78de85', '#378c43'], 14, 402);
+
+  const grassWild = new PixelGrid(16);
+  grassWild.scatter(['#55bf62', '#60cc6d', '#48ad55'], 403);
+  grassWild.speckle(['#fff176', '#ff8a80', '#ffffff'], 14, 404);
+
+  const forest = new PixelGrid(16);
+  forest.scatter(['#23804c', '#1c6b3f', '#2c965a', '#155431'], 405);
+  forest.speckle(['#44b575', '#0f3d23'], 16, 406);
+
+  const park = new PixelGrid(16);
+  park.scatter(['#63cf70', '#70db7d', '#54bd61'], 407);
+  park.speckle(['#ffd54f', '#f48fb1'], 12, 408);
+
+  const water = new PixelGrid(16);
+  water.liquid(['#26a2e0', '#2eb1f0', '#2092cc', '#3ebef5'], '#72d5ff', 409, '#d6f4ff');
+
+  const sand = new PixelGrid(16);
+  sand.scatter(['#f2d896', '#ebd08c', '#f7e1a8', '#e3c57b'], 411);
+
+  const farmland = new PixelGrid(16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      farmland.set(x, y, y % 4 === 0 ? '#7d5b34' : '#9c7546');
+    }
+  }
+
+  const residential = new PixelGrid(16);
+  residential.scatter(['#99cc91', '#a4d69c', '#8ec286'], 414);
+
+  const commercial = new PixelGrid(16);
+  commercial.bricks(['#d9d2c5', '#cfc7b8', '#e3dcd0'], '#b0a695', 416, 8, 8);
+
+  const industrial = new PixelGrid(16);
+  industrial.scatter(['#9ba8b8', '#8e9cad', '#a8b5c4'], 418);
+
+  const roadHighway = new PixelGrid(16);
+  roadHighway.scatter(['#4c5469', '#555d73', '#42495c'], 420);
+
+  const roadPrimary = new PixelGrid(16);
+  roadPrimary.cobblestone(['#d4ccb8', '#c7bea8', '#dfd7c3'], '#9c927d', 422);
+
+  const roadMinor = new PixelGrid(16);
+  roadMinor.cobblestone(['#e3d9c3', '#d6cbb4', '#ebe2cf'], '#b0a38b', 424);
+
+  const roadPath = new PixelGrid(16);
+  roadPath.scatter(['#e6c38c', '#dbb77f', '#f0cf99'], 426);
+
+  const bridgeDeck = new PixelGrid(16);
+  bridgeDeck.planks(['#c48f56', '#b5814a', '#d19d64'], '#7d562d', '#deb078', 428);
+
+  const bldg = buildModularBuildingTextures({
+    seed: 430,
+    baseCobble: ['#a6b0bd', '#96a0ad', '#b8c2cf'],
+    baseMortar: '#6a7482',
+    woodPlanks: ['#f2e6d0', '#e8dbc2', '#faf0de'],
+    woodSeam: '#cfc0a5',
+    woodHighlight: '#fff8eb',
+    woodPilaster: '#8c5a36',
+    woodPilasterShade: '#5e391f',
+    brickColors: ['#f0e4ce', '#e6d8c0', '#f7ecd9'],
+    brickMortar: '#c7b89d',
+    brickHighlight: '#fff6e6',
+    brickPilaster: '#ba6347',
+    brickPilasterShade: '#87412b',
+    hallColors: ['#e8eef7', '#dce4f0', '#f2f6fc'],
+    hallMortar: '#b8c6d9',
+    hallHighlight: '#ffffff',
+    hallPilaster: '#3c6ca8',
+    hallPilasterShade: '#264975',
+    aptColors: ['#ebe6dc', '#e0dacd', '#f5f1e9'],
+    aptMortar: '#c2b9a7',
+    aptHighlight: '#ffffff',
+    aptPilaster: '#7a90a8',
+    aptPilasterShade: '#51657a',
+    towerWall: '#e6edf7',
+    towerSlab: '#bfd1e8',
+    towerHighlight: '#ffffff',
+    towerPilaster: '#8ba6c7',
+    towerPilasterShade: '#5c7799',
+    crownColors: ['#8ca2bd', '#7e94b0', '#9eb4cf'],
+    crownMortar: '#52657d',
+    frameColor: '#3d516b',
+    sillColor: '#ffffff',
+    glassColors: ['#5bc2f5', '#42b0e8', '#75cff7'],
+    glintColor: '#e6f7ff',
+    glassDark: '#267fb0',
+    roofWoodColors: ['#c96747', '#b85a3d', '#d67454'],
+    roofWoodSeam: '#823b26',
+    roofWoodHi: '#e38768',
+    roofTerraColors: ['#d15e43', '#bf5137', '#de6c50'],
+    roofTerraSeam: '#873320',
+    roofTerraHi: '#eb836a',
+    roofGiwaBase: '#3c6ca8',
+    roofGiwaRidge: '#4f82c2',
+    roofGiwaValley: '#244775',
+    roofGiwaHi: '#6fa0db',
+    roofStoneColors: ['#b5c4d6', '#a8b8cc', '#c2d1e3'],
+    roofStoneSeam: '#78899e',
+    roofStoneHi: '#d8e4f2',
+    roofConcColors: ['#9eb0c4', '#91a4b8', '#acc0d4'],
+    roofConcSeam: '#68798c',
+    roofConcHi: '#c5d6e8',
+    roofQuartzColors: ['#e8f0fa', '#dce6f2', '#f2f7fc'],
+    roofQuartzSeam: '#b0c2d9',
+    roofQuartzHi: '#ffffff',
+    beaconOuter: '#cc9c24',
+    beaconMid: '#ffcf40',
+    beaconCore: '#fff099',
+    beaconCenter: '#ffffff',
+  });
+
+  return {
+    id: 'pixel-rpg',
+    name: '도트 RPG',
+    shortName: 'RPG',
+    slotNumber: 4,
+    description: '16비트 클래식 JRPG 월드맵 모듈러 타운',
+    isDark: false,
+    swatchColors: ['#58c466', '#c96747', '#2eb1f0'],
+    palette: {
+      bgFallback: '#4eb85c',
+      waterLine: '#2eb1f0',
+      roadCasing: '#524b3c',
+      bridgeCasing: '#6e4c2a',
+      highwayLineMark: '#ffe57f',
+      primaryLineMark: '#f5f2eb',
+      routeCasing: '#1a2b4a',
+      routeCore: '#ffcf40',
+      routeGlow: '#fff0a6',
+      routePassed: '#7a8a9e',
+      labelText: '#ffffff',
+      labelHalo: '#1b2b38',
+      labelSubText: '#f0f7ff',
+      poiText: '#fff59d',
+      poiHalo: '#1e354d',
+      boundary: '#ffffff',
+      lightColor: '#fffbe6',
+      lightIntensity: 0.42,
+      lightPosition: [1.3, 175, 38],
+      skyAtmosphere: '#a9e2ff',
+      uiAccent: '#2b86d6',
+      uiAccentDark: '#19548a',
+      uiAccentText: '#ffffff',
+    },
+    textures: {
+      grass: grass.toImageData(64),
+      grassWild: grassWild.toImageData(64),
+      forest: forest.toImageData(64),
+      park: park.toImageData(64),
+      water: water.toImageData(64),
+      sand: sand.toImageData(64),
+      farmland: farmland.toImageData(64),
+      residential: residential.toImageData(64),
+      commercial: commercial.toImageData(64),
+      industrial: industrial.toImageData(64),
+      roadHighway: roadHighway.toImageData(64),
+      roadPrimary: roadPrimary.toImageData(64),
+      roadMinor: roadMinor.toImageData(64),
+      roadPath: roadPath.toImageData(64),
+      rail: makeRailTexture(['#d4ccb8', '#c7bea8'], '#996c3e', '#6e4b28', '#5c6e85', '#c9d7e8', 429),
+      bridgeDeck: bridgeDeck.toImageData(64),
+      ...bldg,
+    },
+  };
+}
+
+let cachedThemes: Record<ThemeId, GameThemePack> | null = null;
+
+export function getThemePacks(): Record<ThemeId, GameThemePack> {
+  if (!cachedThemes) {
+    cachedThemes = {
+      'minecraft-overworld': makeMinecraftOverworld(),
+      'minecraft-night': makeMinecraftNight(),
+      'minecraft-nether': makeMinecraftNether(),
+      'pixel-rpg': makePixelRpg(),
+    };
+  }
+  return cachedThemes;
+}
+
+export function getThemeList(): GameThemePack[] {
+  const packs = getThemePacks();
+  return [
+    packs['minecraft-overworld'],
+    packs['minecraft-night'],
+    packs['minecraft-nether'],
+    packs['pixel-rpg'],
+  ];
+}
+
+export function getThemePack(id: ThemeId): GameThemePack {
+  return getThemePacks()[id];
+}
