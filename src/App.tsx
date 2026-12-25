@@ -13,7 +13,6 @@ import {
 import {
   DEFAULT_DESTINATION,
   DEFAULT_ORIGIN,
-  type WarpPreset,
 } from './data/koreanLandmarks';
 import {
   detectInitialLocale,
@@ -129,7 +128,7 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Check GPS permission, listen for live browser permission changes, and auto-request only inside native Capacitor APK
+  // Check GPS permission, listen for live permission changes, and immediately request permission on BOTH web & native when state is 'prompt'
   useEffect(() => {
     if (autoPromptedRef.current) return;
     autoPromptedRef.current = true;
@@ -144,8 +143,10 @@ export default function App() {
       if (cancelled) return;
       setGpsPermission(state);
 
-      if (platform.isNativeApp() && state !== 'granted') {
-        const next = await platform.requestLocationPermission();
+      if (state === 'unavailable' || state === 'denied') return;
+
+      if (platform.isNativeApp()) {
+        const next = state === 'granted' ? 'granted' : await platform.requestLocationPermission();
         if (cancelled) return;
         setGpsPermission(next);
         if (next === 'granted') {
@@ -162,19 +163,23 @@ export default function App() {
             // Permission is granted; user can tap My Location when ready
           }
         }
-      } else if (state === 'granted') {
-        try {
-          const pos = await platform.getCurrentPosition();
-          if (!cancelled) {
-            setLiveNav((prev) =>
-              prev.status === 'idle'
-                ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
-                : prev,
-            );
-          }
-        } catch {
-          // Ignore temporary GPS timeout on startup
-        }
+        return;
+      }
+
+      // Web browser: explicitly invoke getCurrentPosition so the browser permission prompt appears right away
+      try {
+        const pos = await platform.getCurrentPosition();
+        if (cancelled) return;
+        setGpsPermission('granted');
+        setLiveNav((prev) =>
+          prev.status === 'idle'
+            ? { ...prev, position: pos.coords, bearing: pos.heading ?? prev.bearing }
+            : prev,
+        );
+      } catch {
+        if (cancelled) return;
+        const nextState = await platform.queryLocationPermission();
+        setGpsPermission(nextState);
       }
     })();
 
@@ -474,15 +479,6 @@ export default function App() {
     };
   }, []);
 
-  const handleWarp = useCallback(
-    (preset: WarpPreset) => {
-      const locPreset = localizePlace(preset, locale);
-      mapRef.current?.flyTo(preset.coords, preset.zoom, is3D ? preset.pitch : 0, preset.bearing);
-      showToast(t.toastWarp(locPreset.name));
-    },
-    [is3D, locale, t, showToast],
-  );
-
   const handleLocateMe = useCallback(async () => {
     try {
       const pos = await platform.getCurrentPosition();
@@ -686,7 +682,6 @@ export default function App() {
             onZoomOut={() => mapRef.current?.zoomOut()}
             onResetNorth={() => mapRef.current?.resetNorth()}
             onLocateMe={handleLocateMe}
-            onWarp={handleWarp}
           />
 
           <div className="coord-bar" aria-hidden="true">

@@ -1,12 +1,5 @@
 import type { PlaceResult } from '../types/map';
 
-export interface WarpPreset extends PlaceResult {
-  zoom: number;
-  pitch: number;
-  bearing: number;
-  badge: string;
-}
-
 export const KOREAN_LANDMARKS: PlaceResult[] = [
   {
     id: 'lm-gwanghwamun',
@@ -184,72 +177,6 @@ export const KOREAN_LANDMARKS: PlaceResult[] = [
     category: '랜드마크',
     coords: { lng: 151.2153, lat: -33.8568 },
     source: 'landmark',
-  },
-];
-
-export const WARP_PRESETS: WarpPreset[] = [
-  {
-    ...KOREAN_LANDMARKS[0],
-    badge: '서울',
-    zoom: 16.0,
-    pitch: 56,
-    bearing: -12,
-  },
-  {
-    ...KOREAN_LANDMARKS[3],
-    badge: '서울',
-    zoom: 16.2,
-    pitch: 58,
-    bearing: 18,
-  },
-  {
-    ...KOREAN_LANDMARKS[5],
-    badge: '초고층',
-    zoom: 15.6,
-    pitch: 62,
-    bearing: -35,
-  },
-  {
-    ...KOREAN_LANDMARKS[14],
-    badge: '부산',
-    zoom: 15.3,
-    pitch: 55,
-    bearing: 28,
-  },
-  {
-    ...KOREAN_LANDMARKS[17], // 도쿄 타워
-    badge: '도쿄',
-    zoom: 15.8,
-    pitch: 60,
-    bearing: 15,
-  },
-  {
-    ...KOREAN_LANDMARKS[18], // 에펠탑
-    badge: '파리',
-    zoom: 15.8,
-    pitch: 60,
-    bearing: -35,
-  },
-  {
-    ...KOREAN_LANDMARKS[19], // 엠파이어 스테이트
-    badge: '뉴욕',
-    zoom: 15.7,
-    pitch: 60,
-    bearing: 25,
-  },
-  {
-    ...KOREAN_LANDMARKS[20], // 빅벤
-    badge: '런던',
-    zoom: 15.9,
-    pitch: 58,
-    bearing: -15,
-  },
-  {
-    ...KOREAN_LANDMARKS[21], // 시드니 오페라하우스
-    badge: '시드니',
-    zoom: 15.5,
-    pitch: 54,
-    bearing: 20,
   },
 ];
 

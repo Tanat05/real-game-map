@@ -109,9 +109,6 @@ export interface UIStrings {
   arrivedSpeech: (dest: string) => string;
   // Controls & Warp
   controlsAria: string;
-  warpBtn: string;
-  warpBtnTitle: string;
-  warpMenuTitle: string;
   langBtnTitle: string;
   langMenuTitle: string;
   compassTitle: string;
@@ -132,7 +129,6 @@ export interface UIStrings {
   toastRouteError: string;
   toastOriginSet: (name: string) => string;
   toastDestSet: (name: string) => string;
-  toastWarp: (name: string) => string;
   toastLocated: string;
   toastLocateFail: string;
   toastGpsFallback: (msg: string) => string;
@@ -202,9 +198,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     gpsStartSpeech: '실시간 GPS 안내를 시작합니다.',
     arrivedSpeech: (dest) => `${dest}에 도착했습니다.`,
     controlsAria: '지도 컨트롤',
-    warpBtn: '월드 워프',
-    warpBtnTitle: '전 세계 주요 명소 바로 이동',
-    warpMenuTitle: '전 세계 명소 워프',
     langBtnTitle: '언어 변경',
     langMenuTitle: '언어 선택',
     compassTitle: '북쪽 정렬',
@@ -240,7 +233,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     toastRouteError: '경로를 찾을 수 없습니다. 다른 출발지나 도착지를 선택해 주세요.',
     toastOriginSet: (n) => `출발지: ${n}`,
     toastDestSet: (n) => `도착지: ${n}`,
-    toastWarp: (n) => `${n}(으)로 워프했습니다!`,
     toastLocated: '현재 위치로 이동했습니다.',
     toastLocateFail: '현재 위치를 찾을 수 없습니다.',
     toastGpsFallback: (m) => `${m} 주행 시뮬레이션을 이용해 보세요!`,
@@ -308,9 +300,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     gpsStartSpeech: 'Starting live GPS navigation.',
     arrivedSpeech: (dest) => `You have arrived at ${dest}.`,
     controlsAria: 'Map controls',
-    warpBtn: 'Warp',
-    warpBtnTitle: 'Jump to famous landmarks worldwide',
-    warpMenuTitle: 'World Warp',
     langBtnTitle: 'Change language',
     langMenuTitle: 'Select language',
     compassTitle: 'Reset North',
@@ -346,7 +335,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     toastRouteError: 'Could not find a route. Try another origin or destination.',
     toastOriginSet: (n) => `Origin: ${n}`,
     toastDestSet: (n) => `Destination: ${n}`,
-    toastWarp: (n) => `Warped to ${n}!`,
     toastLocated: 'Moved to your location.',
     toastLocateFail: 'Could not determine your location.',
     toastGpsFallback: (m) => `${m} Try Simulation mode!`,
@@ -414,9 +402,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     gpsStartSpeech: 'リアルタイムGPS案内を開始します。',
     arrivedSpeech: (dest) => `${dest}に到着しました。`,
     controlsAria: '地図コントロール',
-    warpBtn: 'ワープ',
-    warpBtnTitle: '世界の主要スポットへ移動',
-    warpMenuTitle: 'ワールド ワープ',
     langBtnTitle: '言語切替',
     langMenuTitle: '言語を選択',
     compassTitle: '北を上に戻す',
@@ -452,7 +437,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     toastRouteError: 'ルートが見つかりません。別の場所をお試しください。',
     toastOriginSet: (n) => `出発地: ${n}`,
     toastDestSet: (n) => `目的地: ${n}`,
-    toastWarp: (n) => `${n}へワープしました！`,
     toastLocated: '現在地へ移動しました。',
     toastLocateFail: '現在地を取得できませんでした。',
     toastGpsFallback: (m) => `${m} シミュレーションをお試しください。`,
@@ -520,9 +504,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     gpsStartSpeech: '开始实时 GPS 导航。',
     arrivedSpeech: (dest) => `已到达 ${dest}。`,
     controlsAria: '地图控件',
-    warpBtn: '传送',
-    warpBtnTitle: '快速传送到全球热门地标',
-    warpMenuTitle: '全球地标传送',
     langBtnTitle: '切换语言',
     langMenuTitle: '选择语言',
     compassTitle: '正北重置',
@@ -558,7 +539,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
     toastRouteError: '无法规划路线，请尝试其他起点或终点。',
     toastOriginSet: (n) => `起点: ${n}`,
     toastDestSet: (n) => `终点: ${n}`,
-    toastWarp: (n) => `已传送至 ${n}！`,
     toastLocated: '已移至当前位置。',
     toastLocateFail: '无法获取当前位置。',
     toastGpsFallback: (m) => `${m} 请尝试模拟导航！`,

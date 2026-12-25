@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { WARP_PRESETS, type WarpPreset } from '../data/koreanLandmarks';
 import {
-  LANDMARK_I18N,
   LOCALE_MAP,
   LOCALE_OPTIONS,
   TRANSLATIONS,
@@ -18,7 +16,6 @@ interface MapControlsProps {
   onZoomOut: () => void;
   onResetNorth: () => void;
   onLocateMe: () => void;
-  onWarp: (preset: WarpPreset) => void;
 }
 
 export function MapControls({
@@ -31,19 +28,13 @@ export function MapControls({
   onZoomOut,
   onResetNorth,
   onLocateMe,
-  onWarp,
 }: MapControlsProps) {
   const t = TRANSLATIONS[locale];
-  const [warpOpen, setWarpOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   const langRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onClickOutside = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setWarpOpen(false);
-      }
       if (langRef.current && !langRef.current.contains(e.target as Node)) {
         setLangOpen(false);
       }
@@ -60,10 +51,7 @@ export function MapControls({
           id="btn-lang-menu"
           type="button"
           className="mc-btn warp-trigger"
-          onClick={() => {
-            setLangOpen((v) => !v);
-            setWarpOpen(false);
-          }}
+          onClick={() => setLangOpen((v) => !v)}
           title={t.langBtnTitle}
           aria-label={t.langBtnTitle}
         >
@@ -95,47 +83,6 @@ export function MapControls({
                 <span className="warp-badge">{opt.short}</span>
               </button>
             ))}
-          </div>
-        )}
-      </div>
-
-      {/* Korea Quick Warp Menu */}
-      <div className="warp-wrap" ref={wrapRef}>
-        <button
-          id="btn-warp-menu"
-          type="button"
-          className="mc-btn warp-trigger"
-          onClick={() => {
-            setWarpOpen((v) => !v);
-            setLangOpen(false);
-          }}
-          title={t.warpBtnTitle}
-        >
-          <span aria-hidden="true">⚡</span>
-          <span className="warp-trigger-label">{t.warpBtn}</span>
-        </button>
-
-        {warpOpen && (
-          <div className="mc-panel warp-menu" role="menu" aria-label={t.warpMenuTitle}>
-            <div className="warp-menu-title">{t.warpMenuTitle}</div>
-            {WARP_PRESETS.map((preset) => {
-              const meta = LANDMARK_I18N[preset.id]?.[locale];
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="warp-item"
-                  role="menuitem"
-                  onClick={() => {
-                    onWarp(preset);
-                    setWarpOpen(false);
-                  }}
-                >
-                  <span>{meta?.name ?? preset.name}</span>
-                  <span className="warp-badge">{meta?.badge ?? preset.badge}</span>
-                </button>
-              );
-            })}
           </div>
         )}
       </div>
