@@ -36,7 +36,7 @@ export function WeatherOverlay({ environment, enabled }: WeatherOverlayProps) {
     if (!ctx) return;
 
     const resize = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
       canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
       canvas.style.width = `${window.innerWidth}px`;
@@ -46,7 +46,7 @@ export function WeatherOverlay({ environment, enabled }: WeatherOverlayProps) {
     resize();
     window.addEventListener('resize', resize);
 
-    const count = kind === 'storm' ? 110 : kind === 'rain' ? 75 : 58;
+    const count = kind === 'storm' ? 96 : kind === 'rain' ? 68 : 52;
     const particles: Particle[] = Array.from({ length: count }, () => ({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
@@ -94,6 +94,7 @@ export function WeatherOverlay({ environment, enabled }: WeatherOverlayProps) {
 
       if (kind === 'snow') {
         ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.8;
         for (const p of particles) {
           p.x += (p.vx + Math.sin(ts * 0.0012 + p.size * 3) * 14) * dt;
           p.y += p.vy * dt;
@@ -103,13 +104,15 @@ export function WeatherOverlay({ environment, enabled }: WeatherOverlayProps) {
           }
           if (p.x < -8) p.x = w + 8;
           if (p.x > w + 8) p.x = -8;
-          ctx.globalAlpha = p.alpha;
           ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
         }
         ctx.globalAlpha = 1;
       } else {
+        // Single batched draw call instead of per-drop beginPath/stroke for 60fps
         ctx.lineWidth = kind === 'storm' ? 2 : 1.5;
         ctx.strokeStyle = environment.phase === 'night' ? '#b8d4ff' : '#dbeafe';
+        ctx.globalAlpha = 0.48;
+        ctx.beginPath();
         for (const p of particles) {
           p.x += p.vx * dt;
           p.y += p.vy * dt;
@@ -117,12 +120,10 @@ export function WeatherOverlay({ environment, enabled }: WeatherOverlayProps) {
             p.y = -20 - Math.random() * 40;
             p.x = Math.random() * (w + 180);
           }
-          ctx.globalAlpha = p.alpha;
-          ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(p.x + p.vx * 0.032, p.y + p.len);
-          ctx.stroke();
         }
+        ctx.stroke();
         ctx.globalAlpha = 1;
       }
     };

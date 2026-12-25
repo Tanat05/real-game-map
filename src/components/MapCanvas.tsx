@@ -698,7 +698,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       env: EnvironmentState | null,
       activeTheme: GameThemePack,
     ) => {
-      if (env && activeTheme.id !== 'minecraft-nether') {
+      if (env) {
         map.setLight({
           anchor: 'map',
           color: env.lightColor,
@@ -800,7 +800,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
       }
 
-      if (s.is3D && s.route && buildingGroupsRef.current.length > 0 && now - lastOcclusionRunRef.current >= 360) {
+      if (s.is3D && s.route && buildingGroupsRef.current.length > 0 && now - lastOcclusionRunRef.current >= 480) {
         lastOcclusionRunRef.current = now;
         applyOcclusionSplit(map, false);
       }
@@ -978,7 +978,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const now = performance.now();
         // During continuous 60fps jumpTo camera following, NEVER cancel/starve a pending timer!
         if (forceThrottle) {
-          if (now - lastBuildRef.time >= 420) {
+          if (now - lastBuildRef.time >= 550) {
             if (modularTimer) {
               window.clearTimeout(modularTimer);
               modularTimer = null;
@@ -987,7 +987,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
             return;
           }
           if (!modularTimer) {
-            const wait = Math.max(60, 420 - (now - lastBuildRef.time));
+            const wait = Math.max(80, 550 - (now - lastBuildRef.time));
             modularTimer = window.setTimeout(() => {
               modularTimer = null;
               rebuildModularBuildings();
@@ -997,7 +997,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         }
 
         // Standard pan/zoom: debounce briefly, but cap max-wait so continuous drags also rebuild
-        if (now - lastBuildRef.time >= 480 && modularTimer) {
+        if (now - lastBuildRef.time >= 550 && modularTimer) {
           return;
         }
         if (modularTimer) window.clearTimeout(modularTimer);
@@ -1038,15 +1038,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const navStatus = latestRef.current.liveNav.status;
         const isNav = navStatus === 'simulating' || navStatus === 'gps';
         if (isNav) {
-          // Only trigger rebuild when we've driven >= 110m or zoomed >= 0.35 (never starve!)
+          // Only trigger rebuild when we've driven >= 140m or zoomed >= 0.4 (never starve!)
           const c = map.getCenter();
           const movedM = haversineMeters(
             { lng: lastBuildRef.centerLng, lat: lastBuildRef.centerLat },
             { lng: c.lng, lat: c.lat },
           );
           const zoomDelta = Math.abs(map.getZoom() - lastBuildRef.zoom);
-          if (lastBuildRef.time === 0 || movedM >= 110 || zoomDelta >= 0.35) {
-            scheduleModularRebuild(120, true);
+          if (lastBuildRef.time === 0 || movedM >= 140 || zoomDelta >= 0.4) {
+            scheduleModularRebuild(140, true);
           }
           return;
         }
@@ -1087,7 +1087,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
           latestRef.current.is3D &&
           latestRef.current.route &&
           buildingGroupsRef.current.length > 0 &&
-          now - lastOcclusionRunRef.current >= 360
+          now - lastOcclusionRunRef.current >= 480
         ) {
           lastOcclusionRunRef.current = now;
           applyOcclusionSplit(map, false);

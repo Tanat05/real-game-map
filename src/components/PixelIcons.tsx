@@ -33,30 +33,17 @@ export function ThemeSwatchIcon({ themeId }: { themeId: ThemeId }) {
       </svg>
     );
   }
-  if (themeId === 'minecraft-night') {
-    return (
-      <svg width="24" height="24" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
-        <rect x="1" y="1" width="10" height="10" fill="#1b263b" />
-        <rect x="2" y="2" width="3" height="3" fill="#ffe07a" />
-        <rect x="3" y="2" width="2" height="2" fill="#1b263b" />
-        <rect x="7" y="5" width="3" height="6" fill="#3a414d" />
-        <rect x="8" y="6" width="1" height="1" fill="#ffd54f" />
-        <rect x="8" y="8" width="1" height="1" fill="#ffe07a" />
-        <rect x="2" y="7" width="4" height="4" fill="#2e3645" />
-        <rect x="4" y="8" width="1" height="1" fill="#ffe07a" />
-        <rect x="1" y="1" width="10" height="10" fill="none" stroke="#0d111a" strokeWidth="0.9" />
-      </svg>
-    );
-  }
   return (
     <svg width="24" height="24" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
-      <rect x="1" y="1" width="10" height="6" fill="#782d2d" />
-      <rect x="2" y="2" width="2" height="2" fill="#99262c" />
-      <rect x="7" y="3" width="3" height="2" fill="#5e2020" />
-      <rect x="1" y="7" width="10" height="4" fill="#e06616" />
-      <rect x="2" y="8" width="4" height="1" fill="#ffb830" />
-      <rect x="7" y="9" width="3" height="1" fill="#ffe066" />
-      <rect x="1" y="1" width="10" height="10" fill="none" stroke="#1c0c0e" strokeWidth="0.9" />
+      <rect x="1" y="1" width="10" height="10" fill="#1b263b" />
+      <rect x="2" y="2" width="3" height="3" fill="#ffe07a" />
+      <rect x="3" y="2" width="2" height="2" fill="#1b263b" />
+      <rect x="7" y="5" width="3" height="6" fill="#3a414d" />
+      <rect x="8" y="6" width="1" height="1" fill="#ffd54f" />
+      <rect x="8" y="8" width="1" height="1" fill="#ffe07a" />
+      <rect x="2" y="7" width="4" height="4" fill="#2e3645" />
+      <rect x="4" y="8" width="1" height="1" fill="#ffe07a" />
+      <rect x="1" y="1" width="10" height="10" fill="none" stroke="#0d111a" strokeWidth="0.9" />
     </svg>
   );
 }

@@ -1,31 +1,27 @@
 import { useRef } from 'react';
-import type { GameThemePack, MapDisplaySettings, ThemeId } from '../types/map';
+import type { MapDisplaySettings, TimeOfDayMode } from '../types/map';
 import { platform, type LocationPermissionState } from '../services/platform';
 import type { LoadedResourcePack } from '../textures/resourcePackLoader';
-import { LOCALE_OPTIONS, TRANSLATIONS, type Locale } from '../i18n/translations';
-import { ThemeSwatchIcon } from './PixelIcons';
+import { LOCALE_OPTIONS, type Locale } from '../i18n/translations';
 
 interface SettingsPageProps {
   open: boolean;
-  themes: GameThemePack[];
-  activeThemeId: ThemeId;
+  timeOfDayMode: TimeOfDayMode;
   is3D: boolean;
   locale: Locale;
   voiceEnabled: boolean;
   carPlayMode: boolean;
   gpsPermission: LocationPermissionState;
   displaySettings: MapDisplaySettings;
-  autoEnvironment: boolean;
   envStatusText?: string;
   customPack: LoadedResourcePack | null;
   loadingPack: boolean;
   onClose: () => void;
-  onSelectTheme: (id: ThemeId) => void;
+  onChangeTimeOfDayMode: (mode: TimeOfDayMode) => void;
   onSetIs3D: (is3D: boolean) => void;
   onChangeLocale: (locale: Locale) => void;
   onToggleVoice: () => void;
   onToggleCarPlay: () => void;
-  onToggleAutoEnvironment: () => void;
   onRequestGps: () => void;
   onChangeDisplaySettings: (next: MapDisplaySettings) => void;
   onUploadResourcePack: (file: File) => void;
@@ -269,25 +265,22 @@ const SETTINGS_COPY: Record<
 
 export function SettingsPage({
   open,
-  themes,
-  activeThemeId,
+  timeOfDayMode,
   is3D,
   locale,
   voiceEnabled,
   carPlayMode,
   gpsPermission,
   displaySettings,
-  autoEnvironment,
   envStatusText,
   customPack,
   loadingPack,
   onClose,
-  onSelectTheme,
+  onChangeTimeOfDayMode,
   onSetIs3D,
   onChangeLocale,
   onToggleVoice,
   onToggleCarPlay,
-  onToggleAutoEnvironment,
   onRequestGps,
   onChangeDisplaySettings,
   onUploadResourcePack,
@@ -296,8 +289,60 @@ export function SettingsPage({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   if (!open) return null;
 
-  const t = TRANSLATIONS[locale];
   const s = SETTINGS_COPY[locale];
+  const todTitle =
+    locale === 'ko'
+      ? '시간대 / 화면 모드'
+      : locale === 'ja'
+        ? '時間帯 / 表示モード'
+        : locale === 'zh'
+          ? '时间段 / 显示模式'
+          : 'Time of Day & Lighting';
+  const todOptions: Array<{ id: TimeOfDayMode; label: string }> =
+    locale === 'ko'
+      ? [
+          { id: 'auto', label: '자동' },
+          { id: 'day', label: '주간' },
+          { id: 'night', label: '야간' },
+        ]
+      : locale === 'ja'
+        ? [
+            { id: 'auto', label: '自動' },
+            { id: 'day', label: '昼' },
+            { id: 'night', label: '夜' },
+          ]
+        : locale === 'zh'
+          ? [
+              { id: 'auto', label: '自动' },
+              { id: 'day', label: '白天' },
+              { id: 'night', label: '夜间' },
+            ]
+          : [
+              { id: 'auto', label: 'Auto' },
+              { id: 'day', label: 'Day' },
+              { id: 'night', label: 'Night' },
+            ];
+  const todDesc =
+    timeOfDayMode === 'auto'
+      ? envStatusText ||
+        (locale === 'ko'
+          ? '현재 위치의 실제 시간·날씨에 따라 주간/야간 및 그림자가 자동 연동됩니다'
+          : 'Automatically switches day/night lighting and shadows using real local time & weather')
+      : timeOfDayMode === 'day'
+        ? locale === 'ko'
+          ? '시간과 관계없이 항상 밝은 오버월드 주간 모드와 낮 그림자를 유지합니다'
+          : locale === 'ja'
+            ? '時間に関係なく常に明るい昼モードを維持します'
+            : locale === 'zh'
+              ? '无论当前时间，始终保持明亮的白天模式与日光阴影'
+              : 'Locks bright Overworld daylight theme and sun shadows regardless of clock'
+        : locale === 'ko'
+          ? '시간과 관계없이 항상 달빛과 창문 불빛이 켜진 야간 모드를 유지합니다'
+          : locale === 'ja'
+            ? '時間に関係なく常に月明かりと窓の灯りの夜モードを維持します'
+            : locale === 'zh'
+              ? '无论当前时间，始终保持月光与亮窗的夜间模式'
+              : 'Locks moonlit Night theme with glowing windows regardless of clock';
 
   return (
     <div
@@ -327,29 +372,26 @@ export function SettingsPage({
         </header>
 
         <div className="settings-body">
-          {/* Theme Selection Grid */}
+          {/* Top Unified Time-of-Day Mode (Auto / Day / Night) */}
           <section>
-            <h3 className="settings-section-title">{s.sectionTheme}</h3>
-            <div className="theme-grid">
-              {themes.map((th) => {
-                const info = t.themes[th.id];
-                const active = th.id === activeThemeId;
-                return (
+            <h3 className="settings-section-title">{todTitle}</h3>
+            <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+              <div className="segmented-ctrl" role="group" aria-label={todTitle} style={{ width: '100%' }}>
+                {todOptions.map((opt) => (
                   <button
-                    key={th.id}
-                    id={`settings-theme-${th.id}`}
+                    key={opt.id}
+                    id={`btn-tod-${opt.id}`}
                     type="button"
-                    className={`theme-card ${active ? 'active' : ''}`}
-                    onClick={() => onSelectTheme(th.id)}
+                    className={`seg-btn ${timeOfDayMode === opt.id ? 'active' : ''}`}
+                    style={{ flex: 1, padding: '9px 10px', fontSize: 13 }}
+                    onClick={() => onChangeTimeOfDayMode(opt.id)}
                   >
-                    <ThemeSwatchIcon themeId={th.id} />
-                    <div>
-                      <div className="theme-card-name">{info.name}</div>
-                      <div className="theme-card-desc">{info.description}</div>
-                    </div>
+                    {opt.id === 'auto' ? '🌤 ' : opt.id === 'day' ? '☀️ ' : '🌙 '}
+                    {opt.label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+              <div className="settings-row-desc">{todDesc}</div>
             </div>
           </section>
 
@@ -465,38 +507,6 @@ export function SettingsPage({
               </button>
             </div>
 
-          </section>
-
-          {/* Real-Time Sun/Moon & Live Weather Section */}
-          <section>
-            <div className="settings-row">
-              <div>
-                <div className="settings-row-label">
-                  {locale === 'ko'
-                    ? '실시간 시간·날씨 연동 (해/달 그림자)'
-                    : locale === 'ja'
-                      ? 'リアルタイム時間・天気連動 (太陽/月の影)'
-                      : locale === 'zh'
-                        ? '实时时间与天气联动 (日月光影)'
-                        : 'Real-Time Sun, Moon & Weather'}
-                </div>
-                <div className="settings-row-desc">
-                  {envStatusText ||
-                    (locale === 'ko'
-                      ? '현재 위치의 해·달 고도와 실제 날씨로 그림자 및 대기 효과를 연동합니다'
-                      : 'Syncs directional shadows and atmosphere with real sun/moon angle and live weather')}
-                </div>
-              </div>
-              <button
-                id="btn-toggle-auto-env"
-                type="button"
-                className={`mc-btn ${autoEnvironment ? 'mc-btn-primary' : ''}`}
-                onClick={onToggleAutoEnvironment}
-                style={{ minWidth: 66, flexShrink: 0 }}
-              >
-                {autoEnvironment ? s.on : s.off}
-              </button>
-            </div>
           </section>
 
           {/* Map Labels & Layers Section */}

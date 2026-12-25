@@ -10,7 +10,8 @@ import {
 import { detectRegionBiome, REGION_PROFILES } from './regionalStyle';
 
 const M_PER_DEG_LAT = 111320;
-const MAX_BUILDINGS = 2200;
+const MAX_BUILDINGS =
+  typeof window !== 'undefined' && window.innerWidth <= 720 ? 1100 : 1650;
 
 export type BuildingPurpose =
   | 'hospital'

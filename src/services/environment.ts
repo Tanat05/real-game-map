@@ -216,18 +216,35 @@ export function computeEnvironmentState(
   coords: Coordinates,
   date: Date,
   weatherInput: LiveWeatherData | null,
+  overrideMode: 'auto' | 'day' | 'night' = 'auto',
 ): EnvironmentState {
-  const sun = computeSunPosition(coords.lat, coords.lng, date);
-  const moon = computeMoonState(coords.lat, coords.lng, date);
-  const weather = weatherInput ?? makeDefaultWeather(sun.altitudeDeg > -2);
+  const realSun = computeSunPosition(coords.lat, coords.lng, date);
+  const realMoon = computeMoonState(coords.lat, coords.lng, date);
+  const sun: CelestialPosition =
+    overrideMode === 'day'
+      ? { altitudeDeg: 52, azimuthDeg: 145 }
+      : overrideMode === 'night'
+        ? { altitudeDeg: -35, azimuthDeg: 20 }
+        : realSun;
+  const moon =
+    overrideMode === 'night'
+      ? { altitudeDeg: 46, azimuthDeg: 220, phase: realMoon.phase, illumination: Math.max(0.75, realMoon.illumination) }
+      : realMoon;
+  const weather =
+    overrideMode === 'auto'
+      ? weatherInput ?? makeDefaultWeather(sun.altitudeDeg > -2)
+      : { ...(weatherInput ?? makeDefaultWeather(overrideMode === 'day')), kind: 'clear' as WeatherKind, cloudCover: 8, isDay: overrideMode === 'day' };
 
   let phase: DayPhase = 'day';
-  if (sun.altitudeDeg >= 12) phase = 'day';
+  if (overrideMode === 'day') phase = 'day';
+  else if (overrideMode === 'night') phase = 'night';
+  else if (sun.altitudeDeg >= 12) phase = 'day';
   else if (sun.altitudeDeg >= -1) phase = 'golden';
   else if (sun.altitudeDeg >= -8) phase = 'twilight';
   else phase = 'night';
 
-  const activeBody: 'sun' | 'moon' = sun.altitudeDeg > -3 ? 'sun' : 'moon';
+  const activeBody: 'sun' | 'moon' =
+    overrideMode === 'day' ? 'sun' : overrideMode === 'night' ? 'moon' : sun.altitudeDeg > -3 ? 'sun' : 'moon';
   const activePos = activeBody === 'sun' ? sun : moon;
 
   // MapLibre polar angle: 0° = directly overhead, 90° = horizon

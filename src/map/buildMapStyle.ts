@@ -184,44 +184,32 @@ export function buildMapStyle(
     ? '#7fb238'
     : theme.id === 'minecraft-night'
       ? '#1d361d'
-      : theme.id === 'minecraft-nether'
-        ? '#451c1c'
-        : '#6ca83b';
+      : '#6ca83b';
   const forestBase = use2DMapItem
     ? '#007c00'
     : theme.id === 'minecraft-night'
       ? '#132614'
-      : theme.id === 'minecraft-nether'
-        ? '#381313'
-        : '#2f6c23';
+      : '#2f6c23';
   const parkBase = use2DMapItem
     ? '#69b334'
     : theme.id === 'minecraft-night'
       ? '#1a3b1f'
-      : theme.id === 'minecraft-nether'
-        ? '#2a4f4a'
-        : '#59a93c';
+      : '#59a93c';
   const sandBase = use2DMapItem
     ? '#e8d994'
     : theme.id === 'minecraft-night'
       ? '#4a4536'
-      : theme.id === 'minecraft-nether'
-        ? '#6b4228'
-        : '#dfd29f';
+      : '#dfd29f';
   const urbanBase = use2DMapItem
     ? '#a7a7a7'
     : theme.id === 'minecraft-night'
       ? '#262b33'
-      : theme.id === 'minecraft-nether'
-        ? '#362328'
-        : '#9ea3a8';
+      : '#9ea3a8';
   const waterBase = use2DMapItem
     ? '#4040ff'
     : theme.id === 'minecraft-night'
       ? '#142959'
-      : theme.id === 'minecraft-nether'
-        ? '#d9531e'
-        : '#2f6de0';
+      : '#2f6de0';
 
   const lodPat = (id: string): any => [
     'step',

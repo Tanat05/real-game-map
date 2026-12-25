@@ -1129,183 +1129,6 @@ function makeMinecraftNight(): GameThemePack {
   };
 }
 
-function makeMinecraftNether(): GameThemePack {
-  const grass = new PixelGrid(16);
-  grass.scatter(['#6b2727', '#5e2020', '#782d2d', '#4f1b1b'], 301);
-  grass.speckle(['#8a3636', '#3e1414'], 18, 302);
-
-  const grassWild = new PixelGrid(16);
-  grassWild.scatter(['#7c2222', '#8f2929', '#6b1c1c'], 303);
-  grassWild.speckle(['#ff823a', '#4a1212', '#d9483b'], 14, 304);
-
-  const forest = new PixelGrid(16);
-  forest.scatter(['#226b68', '#1b5754', '#2b827d', '#154240'], 305);
-  forest.speckle(['#38b0a8', '#143836'], 16, 306);
-
-  const park = new PixelGrid(16);
-  park.scatter(['#99262c', '#821f25', '#ad2d34'], 307);
-  park.speckle(['#ff9f43', '#c73a42'], 12, 308);
-
-  const waterFrames = makeLiquidFrames(
-    ['#cf5513', '#e06616', '#bf450f', '#f07c18'],
-    '#ffb830',
-    309,
-    '#fff099',
-  );
-  const beaconFrames = makeBeaconFrames('#946214', '#ffae2b', '#ffe57f', '#ffffff');
-
-  const sand = new PixelGrid(16);
-  sand.scatter(['#4d392d', '#423026', '#594235'], 311);
-
-  const farmland = new PixelGrid(16);
-  farmland.scatter(['#3b2a22', '#30221c', '#453229'], 313);
-
-  const residential = new PixelGrid(16);
-  residential.scatter(['#522224', '#451c1e', '#5e282b'], 314);
-
-  const commercial = new PixelGrid(16);
-  commercial.bricks(['#473c3c', '#3d3333', '#524646'], '#292020', 316, 8, 8);
-
-  const industrial = new PixelGrid(16);
-  industrial.scatter(['#383333', '#2e2929', '#423c3c'], 318);
-
-  const roadHighway = new PixelGrid(16);
-  roadHighway.scatter(['#211d24', '#2a252e', '#1a171c'], 320);
-
-  const roadPrimary = new PixelGrid(16);
-  roadPrimary.scatter(['#3c3640', '#453e4a', '#322d36'], 322);
-
-  const roadMinor = new PixelGrid(16);
-  roadMinor.cobblestone(['#4f4444', '#423838', '#5c5050'], '#241e1e', 324);
-
-  const roadPath = new PixelGrid(16);
-  roadPath.scatter(['#784830', '#6b3e29', '#855138'], 326);
-
-  const bridgeDeck = new PixelGrid(16);
-  bridgeDeck.planks(['#6b2f3f', '#5c2735', '#783647'], '#36161f', '#8c4255', 328);
-
-  const bldg = buildModularBuildingTextures({
-    seed: 330,
-    baseCobble: ['#3b3036', '#31282d', '#453940'],
-    baseMortar: '#1d161a',
-    woodPlanks: ['#783242', '#692a38', '#85394b'],
-    woodSeam: '#421923',
-    woodHighlight: '#964257',
-    woodPilaster: '#4f1e29',
-    woodPilasterShade: '#2e1017',
-    brickColors: ['#4d2228', '#421c22', '#59282f'],
-    brickMortar: '#260f13',
-    brickHighlight: '#693038',
-    brickPilaster: '#382a30',
-    brickPilasterShade: '#21181c',
-    hallColors: ['#473138', '#3c292f', '#543a42'],
-    hallMortar: '#26181c',
-    hallHighlight: '#63464f',
-    hallPilaster: '#d9a432',
-    hallPilasterShade: '#8c6619',
-    aptColors: ['#362d38', '#2e2630', '#403542'],
-    aptMortar: '#1d171f',
-    aptHighlight: '#524554',
-    aptPilaster: '#4f4052',
-    aptPilasterShade: '#2b222e',
-    towerWall: '#2b2130',
-    towerSlab: '#d9a432',
-    towerHighlight: '#ffd566',
-    towerPilaster: '#45354d',
-    towerPilasterShade: '#211926',
-    crownColors: ['#3b2a33', '#302229', '#47333d'],
-    crownMortar: '#1c1217',
-    frameColor: '#1a1116',
-    sillColor: '#7a5838',
-    glassColors: ['#45251a', '#592f1e', '#361b12'],
-    glintColor: '#fff0ad',
-    glassDark: '#24110b',
-    litChance: 0.58,
-    litColors: ['#ffae2b', '#ff7726', '#ffe066'],
-    roofWoodColors: ['#592330', '#4d1e29', '#692a39'],
-    roofWoodSeam: '#301119',
-    roofWoodHi: '#7d3445',
-    roofTerraColors: ['#6e2b20', '#5e241b', '#7d3225'],
-    roofTerraSeam: '#3b1510',
-    roofTerraHi: '#943c2d',
-    roofGiwaBase: '#2a222e',
-    roofGiwaRidge: '#3f3245',
-    roofGiwaValley: '#17121a',
-    roofGiwaHi: '#5c4966',
-    roofStoneColors: ['#403238', '#362a2f', '#4a3a41'],
-    roofStoneSeam: '#21191d',
-    roofStoneHi: '#5e4a52',
-    roofConcColors: ['#302830', '#292229', '#3b313b'],
-    roofConcSeam: '#1a151a',
-    roofConcHi: '#4f424f',
-    roofQuartzColors: ['#473440', '#3d2c37', '#543e4c'],
-    roofQuartzSeam: '#261b22',
-    roofQuartzHi: '#d9a432',
-    beaconOuter: '#946214',
-    beaconMid: '#ffae2b',
-    beaconCore: '#ffe57f',
-    beaconCenter: '#ffffff',
-  });
-
-  return {
-    id: 'minecraft-nether',
-    name: '마크 네더',
-    shortName: '네더',
-    slotNumber: 3,
-    description: '용암 강과 네더 벽돌·흑요석 요새 테마',
-    isDark: true,
-    swatchColors: ['#782d2d', '#f07c18', '#226b68'],
-    palette: {
-      bgFallback: '#5e2020',
-      waterLine: '#f07c18',
-      roadCasing: '#120e14',
-      bridgeCasing: '#36161f',
-      highwayLineMark: '#ffbe3b',
-      primaryLineMark: '#e3a59e',
-      routeCasing: '#122120',
-      routeCore: '#3cf2d7',
-      routeGlow: '#9efff0',
-      routePassed: '#574c4c',
-      labelText: '#fff3d6',
-      labelHalo: '#240f12',
-      labelSubText: '#f0c7b4',
-      poiText: '#ffd257',
-      poiHalo: '#210d10',
-      boundary: '#ff9f43',
-      lightColor: '#ffae66',
-      lightIntensity: 0.48,
-      lightPosition: [1.3, 190, 35],
-      skyAtmosphere: '#421614',
-      uiAccent: '#d9531e',
-      uiAccentDark: '#94320d',
-      uiAccentText: '#fff7e8',
-    },
-    textures: {
-      grass: grass.toImageData(64),
-      grassWild: grassWild.toImageData(64),
-      forest: forest.toImageData(64),
-      park: park.toImageData(64),
-      water: waterFrames[0],
-      sand: sand.toImageData(64),
-      farmland: farmland.toImageData(64),
-      residential: residential.toImageData(64),
-      commercial: commercial.toImageData(64),
-      industrial: industrial.toImageData(64),
-      roadHighway: roadHighway.toImageData(64),
-      roadPrimary: roadPrimary.toImageData(64),
-      roadMinor: roadMinor.toImageData(64),
-      roadPath: roadPath.toImageData(64),
-      rail: makeRailTexture(['#382d2d', '#453838'], '#542430', '#38161f', '#876a4a', '#e8be66', 329),
-      bridgeDeck: bridgeDeck.toImageData(64),
-      ...bldg,
-      roofBeacon: beaconFrames[0],
-    },
-    animatedTextures: {
-      roofBeacon: beaconFrames,
-    },
-  };
-}
-
 let cachedThemes: Record<ThemeId, GameThemePack> | null = null;
 
 export function getThemePacks(): Record<ThemeId, GameThemePack> {
@@ -1313,7 +1136,6 @@ export function getThemePacks(): Record<ThemeId, GameThemePack> {
     cachedThemes = {
       'minecraft-overworld': makeMinecraftOverworld(),
       'minecraft-night': makeMinecraftNight(),
-      'minecraft-nether': makeMinecraftNether(),
     };
   }
   return cachedThemes;
@@ -1324,7 +1146,6 @@ export function getThemeList(): GameThemePack[] {
   return [
     packs['minecraft-overworld'],
     packs['minecraft-night'],
-    packs['minecraft-nether'],
   ];
 }
 

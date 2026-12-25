@@ -6,7 +6,7 @@ import { MapControls } from './components/MapControls';
 import { SettingsPage } from './components/SettingsPage';
 import { CarPlayView } from './components/CarPlayView';
 import { WeatherOverlay } from './components/WeatherOverlay';
-import { getThemeList, getThemePack } from './textures/themePacks';
+import { getThemePack } from './textures/themePacks';
 import {
   clearSavedResourcePack,
   loadMinecraftResourcePackZip,
@@ -52,10 +52,11 @@ import {
   type RouteData,
   type SimulationSpeed,
   type ThemeId,
+  type TimeOfDayMode,
   type TravelMode,
 } from './types/map';
 
-const AUTO_ENV_STORAGE_KEY = 'craftnavi_auto_env_v1';
+const TIME_MODE_STORAGE_KEY = 'craftnavi_time_mode_v1';
 
 const WEATHER_LABELS: Record<Locale, Record<WeatherKind, string>> = {
   ko: { clear: '맑음', cloudy: '흐림', fog: '안개', rain: '비', snow: '눈', storm: '뇌우' },
@@ -146,30 +147,13 @@ function formatTurnVoicePrompt(
 
 export default function App() {
   const mapRef = useRef<MapCanvasHandle | null>(null);
-  const themes = useMemo(() => getThemeList(), []);
 
   const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
   const t = TRANSLATIONS[locale];
 
-  const [themeId, setThemeId] = useState<ThemeId>('minecraft-overworld');
   const [is3D, setIs3D] = useState(true);
   const [customPack, setCustomPack] = useState<LoadedResourcePack | null>(null);
   const [loadingPack, setLoadingPack] = useState(false);
-  const baseTheme = useMemo(() => getThemePack(themeId), [themeId]);
-  const theme = useMemo(() => {
-    if (!customPack) return baseTheme;
-    const mergedAnimated = { ...(baseTheme.animatedTextures ?? {}) };
-    for (const key of Object.keys(customPack.overrides) as Array<keyof typeof customPack.overrides>) {
-      delete mergedAnimated[key];
-    }
-    Object.assign(mergedAnimated, customPack.animatedOverrides);
-    return {
-      ...baseTheme,
-      textures: { ...baseTheme.textures, ...customPack.overrides },
-      animatedTextures: mergedAnimated,
-    };
-  }, [baseTheme, customPack]);
-
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [carPlayMode, setCarPlayMode] = useState(false);
   const [gpsPermission, setGpsPermission] = useState<LocationPermissionState>('prompt');
@@ -192,28 +176,25 @@ export default function App() {
     }
   }, []);
 
-  const [autoEnvironment, setAutoEnvironment] = useState<boolean>(() => {
+  const [timeOfDayMode, setTimeOfDayMode] = useState<TimeOfDayMode>(() => {
     try {
-      const raw = window.localStorage.getItem(AUTO_ENV_STORAGE_KEY);
-      if (raw === 'false') return false;
+      const raw = window.localStorage.getItem(TIME_MODE_STORAGE_KEY);
+      if (raw === 'auto' || raw === 'day' || raw === 'night') return raw;
     } catch {
-      // Fallback to enabled by default
+      // Default to auto
     }
-    return true;
+    return 'auto';
   });
   const [liveWeather, setLiveWeather] = useState<LiveWeatherData | null>(null);
   const [envNow, setEnvNow] = useState<Date>(() => new Date());
 
-  const handleToggleAutoEnvironment = useCallback(() => {
-    setAutoEnvironment((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(AUTO_ENV_STORAGE_KEY, String(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-      return next;
-    });
+  const handleChangeTimeOfDayMode = useCallback((next: TimeOfDayMode) => {
+    setTimeOfDayMode(next);
+    try {
+      window.localStorage.setItem(TIME_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota errors
+    }
   }, []);
 
   const [origin, setOrigin] = useState<PlaceResult | null>(null);
@@ -235,21 +216,21 @@ export default function App() {
     bearing: -12,
   });
 
-  // Update real-time astronomical sun/moon clock once per minute
+  // Update real-time astronomical sun/moon clock once per minute in Auto mode
   useEffect(() => {
-    if (!autoEnvironment) return;
+    if (timeOfDayMode !== 'auto') return;
     setEnvNow(new Date());
     const id = window.setInterval(() => {
       setEnvNow(new Date());
     }, 60_000);
     return () => window.clearInterval(id);
-  }, [autoEnvironment]);
+  }, [timeOfDayMode]);
 
-  // Fetch live weather from Open-Meteo (free, keyless, CORS) per 0.1° cell
+  // Fetch live weather from Open-Meteo (free, keyless, CORS) per 0.1° cell in Auto mode
   const weatherLatKey = Math.round(viewport.lat * 10) / 10;
   const weatherLngKey = Math.round(viewport.lng * 10) / 10;
   useEffect(() => {
-    if (!autoEnvironment) return;
+    if (timeOfDayMode !== 'auto') return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       const data = await fetchLiveWeather(
@@ -264,22 +245,45 @@ export default function App() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [autoEnvironment, weatherLatKey, weatherLngKey]);
+  }, [timeOfDayMode, weatherLatKey, weatherLngKey]);
 
   const environment = useMemo(
     () =>
-      autoEnvironment
-        ? computeEnvironmentState(
-            { lng: viewport.lng, lat: viewport.lat },
-            envNow,
-            liveWeather,
-          )
-        : null,
-    [autoEnvironment, viewport.lng, viewport.lat, envNow, liveWeather],
+      computeEnvironmentState(
+        { lng: viewport.lng, lat: viewport.lat },
+        envNow,
+        liveWeather,
+        timeOfDayMode,
+      ),
+    [timeOfDayMode, viewport.lng, viewport.lat, envNow, liveWeather],
   );
 
+  const themeId: ThemeId =
+    timeOfDayMode === 'day'
+      ? 'minecraft-overworld'
+      : timeOfDayMode === 'night'
+        ? 'minecraft-night'
+        : environment.phase === 'night'
+          ? 'minecraft-night'
+          : 'minecraft-overworld';
+
+  const baseTheme = useMemo(() => getThemePack(themeId), [themeId]);
+  const theme = useMemo(() => {
+    if (!customPack) return baseTheme;
+    const mergedAnimated = { ...(baseTheme.animatedTextures ?? {}) };
+    for (const key of Object.keys(customPack.overrides) as Array<keyof typeof customPack.overrides>) {
+      delete mergedAnimated[key];
+    }
+    Object.assign(mergedAnimated, customPack.animatedOverrides);
+    return {
+      ...baseTheme,
+      textures: { ...baseTheme.textures, ...customPack.overrides },
+      animatedTextures: mergedAnimated,
+    };
+  }, [baseTheme, customPack]);
+
   const envStatusText = useMemo(
-    () => (environment ? formatEnvStatusText(environment, locale) : undefined),
+    () => formatEnvStatusText(environment, locale),
     [environment, locale],
   );
 
@@ -396,15 +400,15 @@ export default function App() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
         return;
       }
-      if (e.key === '1') setThemeId('minecraft-overworld');
-      else if (e.key === '2') setThemeId('minecraft-night');
-      else if (e.key === '3') setThemeId('minecraft-nether');
+      if (e.key === '1') handleChangeTimeOfDayMode('auto');
+      else if (e.key === '2') handleChangeTimeOfDayMode('day');
+      else if (e.key === '3') handleChangeTimeOfDayMode('night');
       else if (e.key === '5') setIs3D((v) => !v);
       else if (e.key === 'Escape') setSettingsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [handleChangeTimeOfDayMode]);
 
   const stopNavigation = useCallback(() => {
     platform.clearWatch(gpsWatchRef.current);
@@ -843,7 +847,7 @@ export default function App() {
 
       <WeatherOverlay
         environment={environment}
-        enabled={autoEnvironment && theme.id !== 'minecraft-nether'}
+        enabled={timeOfDayMode === 'auto' || timeOfDayMode === 'night'}
       />
 
       {carPlayMode ? (
@@ -951,7 +955,7 @@ export default function App() {
             onLocateMe={handleLocateMe}
           />
 
-          {!isNavigating && autoEnvironment && environment && theme.id !== 'minecraft-nether' && (
+          {!isNavigating && (
             <button
               type="button"
               id="btn-env-pill"
@@ -959,14 +963,41 @@ export default function App() {
               onClick={() => setSettingsOpen(true)}
               title={envStatusText}
             >
-              <span className="env-pill-icon" aria-hidden="true">
-                {getEnvironmentIcon(environment)}
-              </span>
-              <span>{environment.localTimeText}</span>
-              <span className="env-pill-sep" aria-hidden="true">·</span>
-              <span className="env-pill-temp">{environment.weather.temperatureC}°C</span>
-              <span className="env-pill-sep" aria-hidden="true">·</span>
-              <span>{WEATHER_LABELS[locale][environment.weather.kind]}</span>
+              {timeOfDayMode === 'auto' ? (
+                <>
+                  <span className="env-pill-icon" aria-hidden="true">
+                    {getEnvironmentIcon(environment)}
+                  </span>
+                  <span>{environment.localTimeText}</span>
+                  <span className="env-pill-sep" aria-hidden="true">·</span>
+                  <span className="env-pill-temp">{environment.weather.temperatureC}°C</span>
+                  <span className="env-pill-sep" aria-hidden="true">·</span>
+                  <span>{WEATHER_LABELS[locale][environment.weather.kind]}</span>
+                </>
+              ) : (
+                <>
+                  <span className="env-pill-icon" aria-hidden="true">
+                    {timeOfDayMode === 'day' ? '☀️' : '🌙'}
+                  </span>
+                  <span>
+                    {timeOfDayMode === 'day'
+                      ? locale === 'ko'
+                        ? '주간 고정'
+                        : locale === 'ja'
+                          ? '昼固定'
+                          : locale === 'zh'
+                            ? '白天锁定'
+                            : 'Day Mode'
+                      : locale === 'ko'
+                        ? '야간 고정'
+                        : locale === 'ja'
+                          ? '夜固定'
+                          : locale === 'zh'
+                            ? '夜间锁定'
+                            : 'Night Mode'}
+                  </span>
+                </>
+              )}
               <span className="env-pill-sep" aria-hidden="true">·</span>
               <span>
                 {(() => {
@@ -992,20 +1023,18 @@ export default function App() {
 
       <SettingsPage
         open={settingsOpen}
-        themes={themes}
-        activeThemeId={themeId}
+        timeOfDayMode={timeOfDayMode}
         is3D={is3D}
         locale={locale}
         voiceEnabled={voiceEnabled}
         carPlayMode={carPlayMode}
         gpsPermission={gpsPermission}
         displaySettings={displaySettings}
-        autoEnvironment={autoEnvironment}
         envStatusText={envStatusText}
         customPack={customPack}
         loadingPack={loadingPack}
         onClose={() => setSettingsOpen(false)}
-        onSelectTheme={setThemeId}
+        onChangeTimeOfDayMode={handleChangeTimeOfDayMode}
         onSetIs3D={setIs3D}
         onChangeLocale={handleChangeLocale}
         onToggleVoice={() => {
@@ -1015,7 +1044,6 @@ export default function App() {
           });
         }}
         onToggleCarPlay={() => setCarPlayMode((v) => !v)}
-        onToggleAutoEnvironment={handleToggleAutoEnvironment}
         onRequestGps={handleLocateMe}
         onChangeDisplaySettings={handleChangeDisplaySettings}
         onUploadResourcePack={handleUploadResourcePack}

@@ -59,8 +59,9 @@ export interface RouteData {
 
 export type ThemeId =
   | 'minecraft-overworld'
-  | 'minecraft-night'
-  | 'minecraft-nether';
+  | 'minecraft-night';
+
+export type TimeOfDayMode = 'auto' | 'day' | 'night';
 
 export interface TextureMap {
   grass: string;

@@ -222,11 +222,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
         shortName: '야간',
         description: '달빛과 불 켜진 창문이 빛나는 밤 모듈러 모드',
       },
-      'minecraft-nether': {
-        name: '마크 네더',
-        shortName: '네더',
-        description: '용암 강과 네더 벽돌·흑요석 요새 테마',
-      },
     },
     toastRouteReady: (p) =>
       `${p === 'valhalla' ? 'Valhalla 한국어' : 'OSRM'} 경로 안내가 준비되었습니다.`,
@@ -323,11 +318,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
         name: 'Night',
         shortName: 'Night',
         description: 'Moonlit blocks with glowing lit windows',
-      },
-      'minecraft-nether': {
-        name: 'Nether',
-        shortName: 'Nether',
-        description: 'Lava rivers with nether brick & gilded blackstone',
       },
     },
     toastRouteReady: (p) =>
@@ -426,11 +416,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
         shortName: '夜間',
         description: '月明かりと窓の灯りが輝く夜モード',
       },
-      'minecraft-nether': {
-        name: 'ネザー',
-        shortName: 'ネザー',
-        description: '溶岩の川とネザーレンガの要塞テーマ',
-      },
     },
     toastRouteReady: (p) =>
       `${p === 'valhalla' ? 'Valhalla' : 'OSRM'} のルート案内を準備しました。`,
@@ -527,11 +512,6 @@ export const TRANSLATIONS: Record<Locale, UIStrings> = {
         name: '夜晚',
         shortName: '夜晚',
         description: '月光与亮窗交织的夜景方块模式',
-      },
-      'minecraft-nether': {
-        name: '下界',
-        shortName: '下界',
-        description: '岩浆河流与下界砖要塞风格',
       },
     },
     toastRouteReady: (p) =>
