@@ -29,6 +29,109 @@ function makeRailTexture(
   return g.toImageData(64);
 }
 
+/**
+ * Generates seamless 8-frame flowing Minecraft liquid animation (water / lava).
+ * Each frame scrolls ripples downward on the 16×16 pixel grid and shifts a subtle
+ * horizontal foam glint so lakes, rivers, and lava visibly flow in real time.
+ */
+function makeLiquidFrames(
+  palette: string[],
+  ripple: string,
+  seed: number,
+  highlight: string,
+  frameCount = 8,
+): ImageData[] {
+  const size = 16;
+  const targetSize = 64;
+  const scale = targetSize / size;
+  const base = new PixelGrid(size);
+  base.liquid(palette, ripple, seed, highlight);
+  const src = base.toImageData(size).data;
+
+  const parseRgb = (hex: string): [number, number, number] => {
+    const clean = hex.replace('#', '');
+    const n = parseInt(clean, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const [hr, hg, hb] = parseRgb(highlight);
+  const [rr, rg, rb] = parseRgb(ripple);
+
+  const frames: ImageData[] = [];
+
+  for (let f = 0; f < frameCount; f++) {
+    const frame16 = new Uint8ClampedArray(size * size * 4);
+    const shiftY = Math.floor((f * size) / frameCount);
+    const waveX = f % 2 === 0 ? 0 : 1;
+
+    for (let y = 0; y < size; y++) {
+      const sy = (y - shiftY + size) % size;
+      const rowShift = ((y + f) & 3) === 0 ? waveX : 0;
+      for (let x = 0; x < size; x++) {
+        const sx = (x - rowShift + size) % size;
+        const si = (sy * size + sx) * 4;
+        const di = (y * size + x) * 4;
+        frame16[di] = src[si];
+        frame16[di + 1] = src[si + 1];
+        frame16[di + 2] = src[si + 2];
+        frame16[di + 3] = src[si + 3];
+      }
+    }
+
+    // Subtle shimmering crest pixels moving diagonally
+    const setPx = (px: number, py: number, r: number, g: number, b: number) => {
+      const i = (((py % size) + size) % size) * size + (((px % size) + size) % size);
+      const di = i * 4;
+      frame16[di] = r;
+      frame16[di + 1] = g;
+      frame16[di + 2] = b;
+      frame16[di + 3] = 255;
+    };
+    const crestY = (f * 2 + 1) % size;
+    const crestX = (f * 3 + seed) % size;
+    setPx(crestX, crestY, hr, hg, hb);
+    setPx(crestX + 7, crestY + 8, rr, rg, rb);
+
+    // Upscale nearest-neighbor to 64×64
+    const out = new Uint8ClampedArray(targetSize * targetSize * 4);
+    for (let y = 0; y < targetSize; y++) {
+      const sy = Math.floor(y / scale);
+      for (let x = 0; x < targetSize; x++) {
+        const sx = Math.floor(x / scale);
+        const si = (sy * size + sx) * 4;
+        const di = (y * targetSize + x) * 4;
+        out[di] = frame16[si];
+        out[di + 1] = frame16[si + 1];
+        out[di + 2] = frame16[si + 2];
+        out[di + 3] = frame16[si + 3];
+      }
+    }
+
+    frames.push(new ImageData(out, targetSize, targetSize));
+  }
+
+  return frames;
+}
+
+/** Generates a 4-frame softly pulsing Sea Lantern / Beacon roof animation */
+function makeBeaconFrames(
+  outer: string,
+  mid: string,
+  core: string,
+  center: string,
+): ImageData[] {
+  const steps: Array<[string, string, string, string]> = [
+    [outer, mid, core, center],
+    [outer, mid, mid, core],
+    [outer, core, core, center],
+    [outer, mid, core, center],
+  ];
+  return steps.map(([o, m, c, ct]) => {
+    const g = new PixelGrid(16);
+    drawBeaconBlock(g, o, m, c, ct);
+    return g.toImageData(64);
+  });
+}
+
 interface ModularStyleConfig {
   seed: number;
   baseCobble: string[];
@@ -483,8 +586,13 @@ function makeMinecraftOverworld(): GameThemePack {
   park.scatter(['#59a93c', '#69ba48', '#4d9633', '#74c451'], 107);
   park.speckle(['#ffd94a', '#93dc63', '#f5f5f5'], 14, 108);
 
-  const water = new PixelGrid(16);
-  water.liquid(['#2e6bd6', '#3374e0', '#2a62c9', '#3b7ef0'], '#4c94ff', 109, '#8cc2ff');
+  const waterFrames = makeLiquidFrames(
+    ['#2e6bd6', '#3374e0', '#2a62c9', '#3b7ef0'],
+    '#4c94ff',
+    109,
+    '#8cc2ff',
+  );
+  const beaconFrames = makeBeaconFrames('#6b858a', '#8ef0f7', '#d9ffff', '#ffffff');
 
   const sand = new PixelGrid(16);
   sand.scatter(['#e3d59c', '#dbd096', '#ebdfa8', '#d4c385'], 111);
@@ -594,7 +702,7 @@ function makeMinecraftOverworld(): GameThemePack {
     grassWild: grassWild.toImageData(64),
     forest: forest.toImageData(64),
     park: park.toImageData(64),
-    water: water.toImageData(64),
+    water: waterFrames[0],
     sand: sand.toImageData(64),
     farmland: farmland.toImageData(64),
     residential: residential.toImageData(64),
@@ -607,6 +715,7 @@ function makeMinecraftOverworld(): GameThemePack {
     rail: makeRailTexture(['#787a7d', '#86888b', '#6d6f72'], '#6e4e2d', '#4f371e', '#6f7780', '#d0d7de', 129),
     bridgeDeck: bridgeDeck.toImageData(64),
     ...bldg,
+    roofBeacon: beaconFrames[0],
   };
 
   return {
@@ -643,6 +752,10 @@ function makeMinecraftOverworld(): GameThemePack {
       uiAccentText: '#ffffff',
     },
     textures,
+    animatedTextures: {
+      water: waterFrames,
+      roofBeacon: beaconFrames,
+    },
   };
 }
 
@@ -662,8 +775,13 @@ function makeMinecraftNight(): GameThemePack {
   park.scatter(['#1a3822', '#204529', '#152e1b'], 207);
   park.speckle(['#e8b84a', '#2d5c37'], 10, 208);
 
-  const water = new PixelGrid(16);
-  water.liquid(['#0e224d', '#11295c', '#0b1b3e', '#15326d'], '#234a8f', 209, '#497ad1');
+  const waterFrames = makeLiquidFrames(
+    ['#0e224d', '#11295c', '#0b1b3e', '#15326d'],
+    '#234a8f',
+    209,
+    '#497ad1',
+  );
+  const beaconFrames = makeBeaconFrames('#3d5e70', '#6beeff', '#fff3a8', '#ffffff');
 
   const sand = new PixelGrid(16);
   sand.scatter(['#5c543f', '#524b38', '#665e47'], 211);
@@ -802,7 +920,7 @@ function makeMinecraftNight(): GameThemePack {
       grassWild: grassWild.toImageData(64),
       forest: forest.toImageData(64),
       park: park.toImageData(64),
-      water: water.toImageData(64),
+      water: waterFrames[0],
       sand: sand.toImageData(64),
       farmland: farmland.toImageData(64),
       residential: residential.toImageData(64),
@@ -815,6 +933,11 @@ function makeMinecraftNight(): GameThemePack {
       rail: makeRailTexture(['#2c2e33', '#36383e'], '#3d2b1b', '#261a10', '#5b6370', '#a6b0bf', 229),
       bridgeDeck: bridgeDeck.toImageData(64),
       ...bldg,
+      roofBeacon: beaconFrames[0],
+    },
+    animatedTextures: {
+      water: waterFrames,
+      roofBeacon: beaconFrames,
     },
   };
 }
@@ -836,8 +959,13 @@ function makeMinecraftNether(): GameThemePack {
   park.scatter(['#99262c', '#821f25', '#ad2d34'], 307);
   park.speckle(['#ff9f43', '#c73a42'], 12, 308);
 
-  const water = new PixelGrid(16);
-  water.liquid(['#cf5513', '#e06616', '#bf450f', '#f07c18'], '#ffb830', 309, '#fff099');
+  const waterFrames = makeLiquidFrames(
+    ['#cf5513', '#e06616', '#bf450f', '#f07c18'],
+    '#ffb830',
+    309,
+    '#fff099',
+  );
+  const beaconFrames = makeBeaconFrames('#946214', '#ffae2b', '#ffe57f', '#ffffff');
 
   const sand = new PixelGrid(16);
   sand.scatter(['#4d392d', '#423026', '#594235'], 311);
@@ -970,7 +1098,7 @@ function makeMinecraftNether(): GameThemePack {
       grassWild: grassWild.toImageData(64),
       forest: forest.toImageData(64),
       park: park.toImageData(64),
-      water: water.toImageData(64),
+      water: waterFrames[0],
       sand: sand.toImageData(64),
       farmland: farmland.toImageData(64),
       residential: residential.toImageData(64),
@@ -983,176 +1111,11 @@ function makeMinecraftNether(): GameThemePack {
       rail: makeRailTexture(['#382d2d', '#453838'], '#542430', '#38161f', '#876a4a', '#e8be66', 329),
       bridgeDeck: bridgeDeck.toImageData(64),
       ...bldg,
+      roofBeacon: beaconFrames[0],
     },
-  };
-}
-
-function makePixelRpg(): GameThemePack {
-  const grass = new PixelGrid(16);
-  grass.scatter(['#4eb85c', '#58c466', '#44a851', '#62cf70'], 401);
-  grass.speckle(['#78de85', '#378c43'], 14, 402);
-
-  const grassWild = new PixelGrid(16);
-  grassWild.scatter(['#55bf62', '#60cc6d', '#48ad55'], 403);
-  grassWild.speckle(['#fff176', '#ff8a80', '#ffffff'], 14, 404);
-
-  const forest = new PixelGrid(16);
-  forest.scatter(['#23804c', '#1c6b3f', '#2c965a', '#155431'], 405);
-  forest.speckle(['#44b575', '#0f3d23'], 16, 406);
-
-  const park = new PixelGrid(16);
-  park.scatter(['#63cf70', '#70db7d', '#54bd61'], 407);
-  park.speckle(['#ffd54f', '#f48fb1'], 12, 408);
-
-  const water = new PixelGrid(16);
-  water.liquid(['#26a2e0', '#2eb1f0', '#2092cc', '#3ebef5'], '#72d5ff', 409, '#d6f4ff');
-
-  const sand = new PixelGrid(16);
-  sand.scatter(['#f2d896', '#ebd08c', '#f7e1a8', '#e3c57b'], 411);
-
-  const farmland = new PixelGrid(16);
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      farmland.set(x, y, y % 4 === 0 ? '#7d5b34' : '#9c7546');
-    }
-  }
-
-  const residential = new PixelGrid(16);
-  residential.scatter(['#99cc91', '#a4d69c', '#8ec286'], 414);
-
-  const commercial = new PixelGrid(16);
-  commercial.bricks(['#d9d2c5', '#cfc7b8', '#e3dcd0'], '#b0a695', 416, 8, 8);
-
-  const industrial = new PixelGrid(16);
-  industrial.scatter(['#9ba8b8', '#8e9cad', '#a8b5c4'], 418);
-
-  const roadHighway = new PixelGrid(16);
-  roadHighway.scatter(['#4c5469', '#555d73', '#42495c'], 420);
-
-  const roadPrimary = new PixelGrid(16);
-  roadPrimary.cobblestone(['#d4ccb8', '#c7bea8', '#dfd7c3'], '#9c927d', 422);
-
-  const roadMinor = new PixelGrid(16);
-  roadMinor.cobblestone(['#e3d9c3', '#d6cbb4', '#ebe2cf'], '#b0a38b', 424);
-
-  const roadPath = new PixelGrid(16);
-  roadPath.scatter(['#e6c38c', '#dbb77f', '#f0cf99'], 426);
-
-  const bridgeDeck = new PixelGrid(16);
-  bridgeDeck.planks(['#c48f56', '#b5814a', '#d19d64'], '#7d562d', '#deb078', 428);
-
-  const bldg = buildModularBuildingTextures({
-    seed: 430,
-    baseCobble: ['#a6b0bd', '#96a0ad', '#b8c2cf'],
-    baseMortar: '#6a7482',
-    woodPlanks: ['#f2e6d0', '#e8dbc2', '#faf0de'],
-    woodSeam: '#cfc0a5',
-    woodHighlight: '#fff8eb',
-    woodPilaster: '#8c5a36',
-    woodPilasterShade: '#5e391f',
-    brickColors: ['#f0e4ce', '#e6d8c0', '#f7ecd9'],
-    brickMortar: '#c7b89d',
-    brickHighlight: '#fff6e6',
-    brickPilaster: '#ba6347',
-    brickPilasterShade: '#87412b',
-    hallColors: ['#e8eef7', '#dce4f0', '#f2f6fc'],
-    hallMortar: '#b8c6d9',
-    hallHighlight: '#ffffff',
-    hallPilaster: '#3c6ca8',
-    hallPilasterShade: '#264975',
-    aptColors: ['#ebe6dc', '#e0dacd', '#f5f1e9'],
-    aptMortar: '#c2b9a7',
-    aptHighlight: '#ffffff',
-    aptPilaster: '#7a90a8',
-    aptPilasterShade: '#51657a',
-    towerWall: '#e6edf7',
-    towerSlab: '#bfd1e8',
-    towerHighlight: '#ffffff',
-    towerPilaster: '#8ba6c7',
-    towerPilasterShade: '#5c7799',
-    crownColors: ['#8ca2bd', '#7e94b0', '#9eb4cf'],
-    crownMortar: '#52657d',
-    frameColor: '#3d516b',
-    sillColor: '#ffffff',
-    glassColors: ['#5bc2f5', '#42b0e8', '#75cff7'],
-    glintColor: '#e6f7ff',
-    glassDark: '#267fb0',
-    roofWoodColors: ['#c96747', '#b85a3d', '#d67454'],
-    roofWoodSeam: '#823b26',
-    roofWoodHi: '#e38768',
-    roofTerraColors: ['#d15e43', '#bf5137', '#de6c50'],
-    roofTerraSeam: '#873320',
-    roofTerraHi: '#eb836a',
-    roofGiwaBase: '#3c6ca8',
-    roofGiwaRidge: '#4f82c2',
-    roofGiwaValley: '#244775',
-    roofGiwaHi: '#6fa0db',
-    roofStoneColors: ['#b5c4d6', '#a8b8cc', '#c2d1e3'],
-    roofStoneSeam: '#78899e',
-    roofStoneHi: '#d8e4f2',
-    roofConcColors: ['#9eb0c4', '#91a4b8', '#acc0d4'],
-    roofConcSeam: '#68798c',
-    roofConcHi: '#c5d6e8',
-    roofQuartzColors: ['#e8f0fa', '#dce6f2', '#f2f7fc'],
-    roofQuartzSeam: '#b0c2d9',
-    roofQuartzHi: '#ffffff',
-    beaconOuter: '#cc9c24',
-    beaconMid: '#ffcf40',
-    beaconCore: '#fff099',
-    beaconCenter: '#ffffff',
-  });
-
-  return {
-    id: 'pixel-rpg',
-    name: '도트 RPG',
-    shortName: 'RPG',
-    slotNumber: 4,
-    description: '16비트 클래식 JRPG 월드맵 모듈러 타운',
-    isDark: false,
-    swatchColors: ['#58c466', '#c96747', '#2eb1f0'],
-    palette: {
-      bgFallback: '#4eb85c',
-      waterLine: '#2eb1f0',
-      roadCasing: '#524b3c',
-      bridgeCasing: '#6e4c2a',
-      highwayLineMark: '#ffe57f',
-      primaryLineMark: '#f5f2eb',
-      routeCasing: '#1a2b4a',
-      routeCore: '#ffcf40',
-      routeGlow: '#fff0a6',
-      routePassed: '#7a8a9e',
-      labelText: '#ffffff',
-      labelHalo: '#1b2b38',
-      labelSubText: '#f0f7ff',
-      poiText: '#fff59d',
-      poiHalo: '#1e354d',
-      boundary: '#ffffff',
-      lightColor: '#fffbe6',
-      lightIntensity: 0.42,
-      lightPosition: [1.3, 175, 38],
-      skyAtmosphere: '#a9e2ff',
-      uiAccent: '#2b86d6',
-      uiAccentDark: '#19548a',
-      uiAccentText: '#ffffff',
-    },
-    textures: {
-      grass: grass.toImageData(64),
-      grassWild: grassWild.toImageData(64),
-      forest: forest.toImageData(64),
-      park: park.toImageData(64),
-      water: water.toImageData(64),
-      sand: sand.toImageData(64),
-      farmland: farmland.toImageData(64),
-      residential: residential.toImageData(64),
-      commercial: commercial.toImageData(64),
-      industrial: industrial.toImageData(64),
-      roadHighway: roadHighway.toImageData(64),
-      roadPrimary: roadPrimary.toImageData(64),
-      roadMinor: roadMinor.toImageData(64),
-      roadPath: roadPath.toImageData(64),
-      rail: makeRailTexture(['#d4ccb8', '#c7bea8'], '#996c3e', '#6e4b28', '#5c6e85', '#c9d7e8', 429),
-      bridgeDeck: bridgeDeck.toImageData(64),
-      ...bldg,
+    animatedTextures: {
+      water: waterFrames,
+      roofBeacon: beaconFrames,
     },
   };
 }
@@ -1165,7 +1128,6 @@ export function getThemePacks(): Record<ThemeId, GameThemePack> {
       'minecraft-overworld': makeMinecraftOverworld(),
       'minecraft-night': makeMinecraftNight(),
       'minecraft-nether': makeMinecraftNether(),
-      'pixel-rpg': makePixelRpg(),
     };
   }
   return cachedThemes;
@@ -1177,7 +1139,6 @@ export function getThemeList(): GameThemePack[] {
     packs['minecraft-overworld'],
     packs['minecraft-night'],
     packs['minecraft-nether'],
-    packs['pixel-rpg'],
   ];
 }
 

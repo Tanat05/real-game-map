@@ -5,6 +5,7 @@ export interface LoadedResourcePack {
   name: string;
   matchedBlocks: number;
   overrides: Partial<Record<keyof TextureMap, ImageData>>;
+  animatedOverrides: Partial<Record<keyof TextureMap, ImageData[]>>;
 }
 
 interface BlockMappingRule {
@@ -74,23 +75,30 @@ function parseHexRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function decodePngBlobToImageData(
+function decodePngBlobToFrames(
   blob: Blob,
   targetSize: number,
   tintHex?: string,
-): Promise<ImageData> {
+): Promise<ImageData[]> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
       try {
         URL.revokeObjectURL(url);
-        // Handle animated vertical strip textures (e.g. water_still.png): crop top square frame
-        const frameSize = Math.min(img.naturalWidth, img.naturalHeight);
-        if (frameSize <= 0) {
+        const frameSize = img.naturalWidth;
+        if (frameSize <= 0 || img.naturalHeight <= 0) {
           reject(new Error('Invalid texture image dimensions'));
           return;
         }
+
+        // Detect Minecraft vertical animation strips (e.g. water_still.png, lava_still.png, sea_lantern.png)
+        const isVerticalStrip =
+          img.naturalHeight >= frameSize * 2 && img.naturalHeight % frameSize === 0;
+        const frameCount = isVerticalStrip
+          ? Math.min(32, Math.floor(img.naturalHeight / frameSize))
+          : 1;
+        const srcSize = Math.min(img.naturalWidth, img.naturalHeight);
 
         const canvas = document.createElement('canvas');
         canvas.width = targetSize;
@@ -100,29 +108,43 @@ function decodePngBlobToImageData(
           reject(new Error('Canvas 2D context unavailable'));
           return;
         }
-
-        // Nearest-neighbor scaling to keep Minecraft pixels razor sharp
         ctx.imageSmoothingEnabled = false;
-        ctx.clearRect(0, 0, targetSize, targetSize);
-        ctx.drawImage(img, 0, 0, frameSize, frameSize, 0, 0, targetSize, targetSize);
 
-        const data = ctx.getImageData(0, 0, targetSize, targetSize);
-        if (tintHex) {
-          const [tr, tg, tb] = parseHexRgb(tintHex);
-          const d = data.data;
-          for (let i = 0; i < d.length; i += 4) {
-            if (d[i + 3] === 0) continue;
-            // Only apply biome tint strongly if the source texture is mostly grayscale (or water)
-            d[i] = Math.round((d[i] * tr) / 255);
-            d[i + 1] = Math.round((d[i + 1] * tg) / 255);
-            d[i + 2] = Math.round((d[i + 2] * tb) / 255);
-            if (tintHex === '#3f76e4') {
-              // Ensure water is opaque so terrain beneath doesn't bleed through
-              d[i + 3] = 255;
+        const tintRgb = tintHex ? parseHexRgb(tintHex) : null;
+        const frames: ImageData[] = [];
+
+        for (let f = 0; f < frameCount; f++) {
+          ctx.clearRect(0, 0, targetSize, targetSize);
+          ctx.drawImage(
+            img,
+            0,
+            isVerticalStrip ? f * frameSize : 0,
+            srcSize,
+            srcSize,
+            0,
+            0,
+            targetSize,
+            targetSize,
+          );
+          const data = ctx.getImageData(0, 0, targetSize, targetSize);
+          if (tintRgb) {
+            const [tr, tg, tb] = tintRgb;
+            const d = data.data;
+            for (let i = 0; i < d.length; i += 4) {
+              if (d[i + 3] === 0) continue;
+              d[i] = Math.round((d[i] * tr) / 255);
+              d[i + 1] = Math.round((d[i + 1] * tg) / 255);
+              d[i + 2] = Math.round((d[i + 2] * tb) / 255);
+              if (tintHex === '#3f76e4') {
+                // Ensure water is opaque so terrain beneath doesn't bleed through
+                d[i + 3] = 255;
+              }
             }
           }
+          frames.push(data);
         }
-        resolve(data);
+
+        resolve(frames);
       } catch (err) {
         reject(err);
       }
@@ -158,6 +180,7 @@ export async function loadMinecraftResourcePackZip(file: File): Promise<LoadedRe
   const blockIndex = indexBlockPngs(zip);
 
   const overrides: Partial<Record<keyof TextureMap, ImageData>> = {};
+  const animatedOverrides: Partial<Record<keyof TextureMap, ImageData[]>> = {};
   const uniqueMatchedPngs = new Set<string>();
 
   for (const rule of BLOCK_MAPPINGS) {
@@ -176,8 +199,12 @@ export async function loadMinecraftResourcePackZip(file: File): Promise<LoadedRe
     try {
       const blob = await entry.async('blob');
       // Use unified 64×64 output (4× on standard 16×16 packs, crisp nearest-neighbor)
-      const imgData = await decodePngBlobToImageData(blob, 64, rule.tintHex);
-      overrides[rule.target] = imgData;
+      const frames = await decodePngBlobToFrames(blob, 64, rule.tintHex);
+      if (frames.length === 0) continue;
+      overrides[rule.target] = frames[0];
+      if (frames.length > 1) {
+        animatedOverrides[rule.target] = frames;
+      }
       uniqueMatchedPngs.add(matchedName);
     } catch {
       // Skip unreadable entries gracefully
@@ -194,5 +221,6 @@ export async function loadMinecraftResourcePackZip(file: File): Promise<LoadedRe
     name: cleanName,
     matchedBlocks,
     overrides,
+    animatedOverrides,
   };
 }

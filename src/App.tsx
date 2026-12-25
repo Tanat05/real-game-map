@@ -76,13 +76,19 @@ export default function App() {
   const [customPack, setCustomPack] = useState<LoadedResourcePack | null>(null);
   const [loadingPack, setLoadingPack] = useState(false);
   const baseTheme = useMemo(() => getThemePack(themeId), [themeId]);
-  const theme = useMemo(
-    () =>
-      customPack
-        ? { ...baseTheme, textures: { ...baseTheme.textures, ...customPack.overrides } }
-        : baseTheme,
-    [baseTheme, customPack],
-  );
+  const theme = useMemo(() => {
+    if (!customPack) return baseTheme;
+    const mergedAnimated = { ...(baseTheme.animatedTextures ?? {}) };
+    for (const key of Object.keys(customPack.overrides) as Array<keyof typeof customPack.overrides>) {
+      delete mergedAnimated[key];
+    }
+    Object.assign(mergedAnimated, customPack.animatedOverrides);
+    return {
+      ...baseTheme,
+      textures: { ...baseTheme.textures, ...customPack.overrides },
+      animatedTextures: mergedAnimated,
+    };
+  }, [baseTheme, customPack]);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [carPlayMode, setCarPlayMode] = useState(false);
@@ -185,7 +191,6 @@ export default function App() {
       if (e.key === '1') setThemeId('minecraft-overworld');
       else if (e.key === '2') setThemeId('minecraft-night');
       else if (e.key === '3') setThemeId('minecraft-nether');
-      else if (e.key === '4') setThemeId('pixel-rpg');
       else if (e.key === '5') setIs3D((v) => !v);
       else if (e.key === 'Escape') setSettingsOpen(false);
     };

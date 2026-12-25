@@ -13,6 +13,7 @@ import {
   SPRITE_DEST,
   SPRITE_ORIGIN,
   SPRITE_PLAYER,
+  texId,
 } from '../map/buildMapStyle';
 import { reverseGeocode } from '../services/geocoding';
 import { haversineMeters } from '../services/routing';
@@ -829,6 +830,34 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       map.setStyle(buildMapStyle(theme, is3D, locale), { diff: false });
       map.easeTo({ pitch: is3D ? 56 : 0, duration: 480 });
     }, [theme, is3D, locale]);
+
+    // Animate flowing water/lava, pulsing beacons, and multi-frame resource pack strips
+    useEffect(() => {
+      const entries = Object.entries(theme.animatedTextures ?? {}).filter(
+        (pair): pair is [keyof typeof theme.textures, ImageData[]] =>
+          Array.isArray(pair[1]) && pair[1].length > 1,
+      );
+      if (entries.length === 0) return;
+
+      let tick = 0;
+      const timer = window.setInterval(() => {
+        if (document.hidden || !styleReadyRef.current) return;
+        const map = mapRef.current;
+        if (!map) return;
+        tick = (tick + 1) % 10000;
+        let updated = false;
+        for (const [key, frames] of entries) {
+          const id = texId(key);
+          if (map.hasImage(id)) {
+            map.updateImage(id, frames[tick % frames.length]);
+            updated = true;
+          }
+        }
+        if (updated) map.triggerRepaint();
+      }, 220);
+
+      return () => window.clearInterval(timer);
+    }, [theme]);
 
     // Sync route, beacons, and live player position
     useEffect(() => {

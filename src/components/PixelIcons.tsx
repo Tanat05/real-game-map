@@ -47,27 +47,15 @@ export function ThemeSwatchIcon({ themeId }: { themeId: ThemeId }) {
       </svg>
     );
   }
-  if (themeId === 'minecraft-nether') {
-    return (
-      <svg width="24" height="24" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
-        <rect x="1" y="1" width="10" height="6" fill="#782d2d" />
-        <rect x="2" y="2" width="2" height="2" fill="#99262c" />
-        <rect x="7" y="3" width="3" height="2" fill="#5e2020" />
-        <rect x="1" y="7" width="10" height="4" fill="#e06616" />
-        <rect x="2" y="8" width="4" height="1" fill="#ffb830" />
-        <rect x="7" y="9" width="3" height="1" fill="#ffe066" />
-        <rect x="1" y="1" width="10" height="10" fill="none" stroke="#1c0c0e" strokeWidth="0.9" />
-      </svg>
-    );
-  }
   return (
     <svg width="24" height="24" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true">
-      <rect x="1" y="1" width="10" height="10" fill="#4eb85c" />
-      <rect x="1" y="8" width="10" height="3" fill="#2eb1f0" />
-      <rect x="3" y="3" width="6" height="4" fill="#f0e6d2" />
-      <rect x="2" y="2" width="8" height="2" fill="#c96747" />
-      <rect x="5" y="5" width="2" height="2" fill="#7d562d" />
-      <rect x="1" y="1" width="10" height="10" fill="none" stroke="#1a2b4a" strokeWidth="0.9" />
+      <rect x="1" y="1" width="10" height="6" fill="#782d2d" />
+      <rect x="2" y="2" width="2" height="2" fill="#99262c" />
+      <rect x="7" y="3" width="3" height="2" fill="#5e2020" />
+      <rect x="1" y="7" width="10" height="4" fill="#e06616" />
+      <rect x="2" y="8" width="4" height="1" fill="#ffb830" />
+      <rect x="7" y="9" width="3" height="1" fill="#ffe066" />
+      <rect x="1" y="1" width="10" height="10" fill="none" stroke="#1c0c0e" strokeWidth="0.9" />
     </svg>
   );
 }

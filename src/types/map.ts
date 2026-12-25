@@ -60,8 +60,7 @@ export interface RouteData {
 export type ThemeId =
   | 'minecraft-overworld'
   | 'minecraft-night'
-  | 'minecraft-nether'
-  | 'pixel-rpg';
+  | 'minecraft-nether';
 
 export interface TextureMap {
   grass: string;
@@ -143,6 +142,7 @@ export interface GameThemePack {
   swatchColors: [string, string, string];
   palette: ThemePalette;
   textures: Record<keyof TextureMap, ImageData>;
+  animatedTextures?: Partial<Record<keyof TextureMap, ImageData[]>>;
 }
 
 export type NavigationStatus = 'idle' | 'gps' | 'simulating' | 'paused' | 'arrived';
