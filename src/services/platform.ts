@@ -460,35 +460,60 @@ class HybridPlatformBridge implements PlatformBridge {
     }
   }
 
-  speak(text: string, locale: Locale = 'ko', interrupt = false): void {
+  private speechTimer: number | null = null;
+
+  speak(text: string, locale: Locale = 'ko', interrupt = true): void {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
+      if (this.speechTimer !== null) {
+        window.clearTimeout(this.speechTimer);
+        this.speechTimer = null;
+      }
       if (interrupt) {
         window.speechSynthesis.cancel();
       }
-      const bcp47 = LOCALE_MAP[locale].bcp47;
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = bcp47;
-      utterance.rate = 1.02;
-      utterance.pitch = 1.0;
 
-      const voices = window.speechSynthesis.getVoices();
-      const langPrefix = locale.toLowerCase();
-      const matchedVoice =
-        voices.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase()) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
-      if (matchedVoice) utterance.voice = matchedVoice;
+      const enqueue = () => {
+        this.speechTimer = null;
+        try {
+          const bcp47 = LOCALE_MAP[locale].bcp47;
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = bcp47;
+          utterance.rate = 1.06;
+          utterance.pitch = 1.0;
 
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
+          const voices = window.speechSynthesis.getVoices();
+          const langPrefix = locale.toLowerCase();
+          const matchedVoice =
+            voices.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase()) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+          if (matchedVoice) utterance.voice = matchedVoice;
+
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          // Ignore synthesis errors in restricted/headless environments
+        }
+      };
+
+      // Small 40ms gap after cancel() prevents Chrome/Android WebView from dropping the new utterance
+      if (interrupt) {
+        this.speechTimer = window.setTimeout(enqueue, 40);
+      } else {
+        enqueue();
       }
-      window.speechSynthesis.speak(utterance);
     } catch {
       // Ignore synthesis errors in restricted/headless environments
     }
   }
 
   stopSpeech(): void {
+    if (this.speechTimer !== null) {
+      window.clearTimeout(this.speechTimer);
+      this.speechTimer = null;
+    }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
