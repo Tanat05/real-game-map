@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { GameThemePack, ThemeId } from '../types/map';
+import type { GameThemePack, MapDisplaySettings, ThemeId } from '../types/map';
 import { platform, type LocationPermissionState } from '../services/platform';
 import type { LoadedResourcePack } from '../textures/resourcePackLoader';
 import { LOCALE_OPTIONS, TRANSLATIONS, type Locale } from '../i18n/translations';
@@ -14,6 +14,7 @@ interface SettingsPageProps {
   voiceEnabled: boolean;
   carPlayMode: boolean;
   gpsPermission: LocationPermissionState;
+  displaySettings: MapDisplaySettings;
   customPack: LoadedResourcePack | null;
   loadingPack: boolean;
   onClose: () => void;
@@ -23,6 +24,7 @@ interface SettingsPageProps {
   onToggleVoice: () => void;
   onToggleCarPlay: () => void;
   onRequestGps: () => void;
+  onChangeDisplaySettings: (next: MapDisplaySettings) => void;
   onUploadResourcePack: (file: File) => void;
   onResetResourcePack: () => void;
 }
@@ -42,6 +44,15 @@ const SETTINGS_COPY: Record<
     packLoading: string;
     packResetBtn: string;
     sectionDisplay: string;
+    sectionLabels: string;
+    storeNamesLabel: string;
+    storeNamesDesc: string;
+    roadNamesLabel: string;
+    roadNamesDesc: string;
+    placeNamesLabel: string;
+    placeNamesDesc: string;
+    buildingsLabel: string;
+    buildingsDesc: string;
     viewModeLabel: string;
     viewModeDesc: string;
     languageLabel: string;
@@ -51,6 +62,7 @@ const SETTINGS_COPY: Record<
     off: string;
     carPlayLabel: string;
     carPlayDesc: string;
+    carPlayNativeNote: string;
     carPlayOpen: string;
     carPlayClose: string;
     sectionGps: string;
@@ -64,7 +76,7 @@ const SETTINGS_COPY: Record<
 > = {
   ko: {
     title: '설정',
-    subtitle: '지도 테마, 마인크래프트 리소스팩, 언어 및 GPS 권한을 관리합니다',
+    subtitle: '지도 테마, 표시 항목, 리소스팩 및 GPS 권한을 관리합니다',
     close: '닫기',
     sectionTheme: '지도 테마',
     sectionPack: '실제 마인크래프트 리소스팩 (.zip)',
@@ -75,6 +87,15 @@ const SETTINGS_COPY: Record<
     packLoading: '불러오는 중...',
     packResetBtn: '기본값 복원',
     sectionDisplay: '보기 및 안내',
+    sectionLabels: '지도 표시 항목',
+    storeNamesLabel: '가게 / 장소 이름·아이콘',
+    storeNamesDesc: '식당·카페·편의점·랜드마크 등 POI 아이콘 및 상호 표시',
+    roadNamesLabel: '도로 이름',
+    roadNamesDesc: '세종대로·강남대로 등 도로명 라벨 표시',
+    placeNamesLabel: '지역 / 동네 이름',
+    placeNamesDesc: '시·구·동 및 하천 이름 라벨 표시',
+    buildingsLabel: '건물 표시',
+    buildingsDesc: '끄면 도로와 지형만 깔끔하게 표시합니다',
     viewModeLabel: '지도 시점',
     viewModeDesc: '3D 복셀 건물뷰 또는 2D 탑뷰 지붕 지도',
     languageLabel: '언어',
@@ -82,8 +103,9 @@ const SETTINGS_COPY: Record<
     voiceDesc: '회전 및 도착 시 음성으로 안내합니다',
     on: '켜기',
     off: '끄기',
-    carPlayLabel: '카플레이 / 차량 모드',
-    carPlayDesc: '큰 글씨와 좌측 독이 있는 가로형 주행 HUD',
+    carPlayLabel: '차량용 화면 미리보기 (HUD)',
+    carPlayDesc: '실제 차량 연결과 유사한 큰 글씨 가로형 주행 HUD',
+    carPlayNativeNote: '※ 실제 차량 Apple CarPlay / Android Auto 화면 연동은 웹이 아닌 네이티브 앱 권한(Apple CarPlay Entitlement / Android Auto CarAppService) 및 스토어 심사가 필요합니다. APK에는 Android Auto 매니페스트 구성을 포함했습니다.',
     carPlayOpen: '켜기',
     carPlayClose: '끄기',
     sectionGps: '위치 권한 (GPS)',
@@ -101,7 +123,7 @@ const SETTINGS_COPY: Record<
   },
   en: {
     title: 'Settings',
-    subtitle: 'Manage map theme, Minecraft resource pack, language, and GPS permissions',
+    subtitle: 'Manage map theme, labels, resource pack, and GPS permissions',
     close: 'Close',
     sectionTheme: 'Map Theme',
     sectionPack: 'Real Minecraft Resource Pack (.zip)',
@@ -112,6 +134,15 @@ const SETTINGS_COPY: Record<
     packLoading: 'Loading...',
     packResetBtn: 'Reset',
     sectionDisplay: 'Display & Guidance',
+    sectionLabels: 'Map Labels & Layers',
+    storeNamesLabel: 'Store / POI names & icons',
+    storeNamesDesc: 'Show restaurants, cafés, shops, and landmark pins',
+    roadNamesLabel: 'Road names',
+    roadNamesDesc: 'Show street and highway name labels',
+    placeNamesLabel: 'City / district names',
+    placeNamesDesc: 'Show neighborhoods, cities, and water labels',
+    buildingsLabel: 'Buildings',
+    buildingsDesc: 'Hide to view only clean roads and terrain',
     viewModeLabel: 'Map View',
     viewModeDesc: '3D voxel buildings or 2D top-down roof map',
     languageLabel: 'Language',
@@ -119,8 +150,9 @@ const SETTINGS_COPY: Record<
     voiceDesc: 'Spoken turn-by-turn directions',
     on: 'On',
     off: 'Off',
-    carPlayLabel: 'CarPlay / Vehicle Mode',
-    carPlayDesc: 'Large-text widescreen driving HUD with dock',
+    carPlayLabel: 'Vehicle Dashboard Preview (HUD)',
+    carPlayDesc: 'Large-text widescreen driving HUD for dashboards & tablets',
+    carPlayNativeNote: 'Note: Real Apple CarPlay / Android Auto head-unit projection requires a native app with Apple/Google entitlements & review. Android Auto manifest metadata is included in APK builds (see docs/CARPLAY_ANDROID_AUTO.md).',
     carPlayOpen: 'Enter',
     carPlayClose: 'Exit',
     sectionGps: 'Location (GPS)',
@@ -138,7 +170,7 @@ const SETTINGS_COPY: Record<
   },
   ja: {
     title: '設定',
-    subtitle: '地図テーマ・マイクラリソースパック・言語・GPS権限を管理します',
+    subtitle: '地図テーマ・表示項目・リソースパック・GPS権限を管理します',
     close: '閉じる',
     sectionTheme: '地図テーマ',
     sectionPack: 'マイクラ リソースパック (.zip)',
@@ -149,6 +181,15 @@ const SETTINGS_COPY: Record<
     packLoading: '読み込み中...',
     packResetBtn: 'リセット',
     sectionDisplay: '表示と案内',
+    sectionLabels: '地図の表示項目',
+    storeNamesLabel: '店舗・施設名とアイコン',
+    storeNamesDesc: '飲食店・カフェ・店舗などのPOI表示',
+    roadNamesLabel: '道路名',
+    roadNamesDesc: '通りや高速道路の名前ラベルを表示',
+    placeNamesLabel: '地域・町名',
+    placeNamesDesc: '市区町村・地区・河川名ラベルを表示',
+    buildingsLabel: '建物',
+    buildingsDesc: 'オフにすると道路と地形のみ表示します',
     viewModeLabel: '地図の視点',
     viewModeDesc: '3Dボクセル建築または2D屋根マップ',
     languageLabel: '言語',
@@ -156,8 +197,9 @@ const SETTINGS_COPY: Record<
     voiceDesc: '右左折や到着時に音声で案内します',
     on: 'オン',
     off: 'オフ',
-    carPlayLabel: 'CarPlay / 車載モード',
-    carPlayDesc: '大きな文字と左ドック付きの横画面ナビHUD',
+    carPlayLabel: '車載画面プレビュー (HUD)',
+    carPlayDesc: '大きな文字の横画面ドライブHUD',
+    carPlayNativeNote: '※ 実車の Apple CarPlay / Android Auto 接続にはネイティブ権限・審査が必要です。APKにはAndroid Auto用メタデータを含めています。',
     carPlayOpen: '開始',
     carPlayClose: '終了',
     sectionGps: '位置情報権限 (GPS)',
@@ -175,7 +217,7 @@ const SETTINGS_COPY: Record<
   },
   zh: {
     title: '设置',
-    subtitle: '管理地图主题、我的世界材质包、语言与 GPS 定位权限',
+    subtitle: '管理地图主题、显示图层、材质包与 GPS 定位权限',
     close: '关闭',
     sectionTheme: '地图主题',
     sectionPack: '我的世界材质包 (.zip)',
@@ -186,6 +228,15 @@ const SETTINGS_COPY: Record<
     packLoading: '加载中...',
     packResetBtn: '恢复默认',
     sectionDisplay: '显示与导航',
+    sectionLabels: '地图显示项',
+    storeNamesLabel: '店铺 / POI 名称与图标',
+    storeNamesDesc: '显示餐厅、咖啡厅、商店及地标图标',
+    roadNamesLabel: '道路名称',
+    roadNamesDesc: '显示街道与高速路名称标签',
+    placeNamesLabel: '地区 / 城市名称',
+    placeNamesDesc: '显示社区、城市与河流名称',
+    buildingsLabel: '建筑物',
+    buildingsDesc: '关闭后仅显示清晰道路与地形',
     viewModeLabel: '地图视角',
     viewModeDesc: '3D 体素建筑或 2D 俯视屋顶地图',
     languageLabel: '语言',
@@ -193,8 +244,9 @@ const SETTINGS_COPY: Record<
     voiceDesc: '转弯和到达时进行语音提示',
     on: '开启',
     off: '关闭',
-    carPlayLabel: 'CarPlay / 车载模式',
-    carPlayDesc: '大字体横屏驾驶 HUD 与左侧快捷栏',
+    carPlayLabel: '车载画面预览 (HUD)',
+    carPlayDesc: '大字体横屏驾驶 HUD 预览模式',
+    carPlayNativeNote: '※ 实车 Apple CarPlay / Android Auto 投屏需原生应用权限及商店审核。APK 已包含 Android Auto 配置元数据。',
     carPlayOpen: '进入',
     carPlayClose: '退出',
     sectionGps: '定位权限 (GPS)',
@@ -221,6 +273,7 @@ export function SettingsPage({
   voiceEnabled,
   carPlayMode,
   gpsPermission,
+  displaySettings,
   customPack,
   loadingPack,
   onClose,
@@ -230,6 +283,7 @@ export function SettingsPage({
   onToggleVoice,
   onToggleCarPlay,
   onRequestGps,
+  onChangeDisplaySettings,
   onUploadResourcePack,
   onResetResourcePack,
 }: SettingsPageProps) {
@@ -405,23 +459,68 @@ export function SettingsPage({
               </button>
             </div>
 
-            <div className="settings-row">
-              <div>
-                <div className="settings-row-label">{s.carPlayLabel}</div>
-                <div className="settings-row-desc">{s.carPlayDesc}</div>
+          </section>
+
+          {/* Map Labels & Layers Section */}
+          <section style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <h3 className="settings-section-title" style={{ marginBottom: 2 }}>
+              {s.sectionLabels}
+            </h3>
+
+            {(
+              [
+                ['showStoreNames', s.storeNamesLabel, s.storeNamesDesc],
+                ['showRoadNames', s.roadNamesLabel, s.roadNamesDesc],
+                ['showPlaceNames', s.placeNamesLabel, s.placeNamesDesc],
+                ['showBuildings', s.buildingsLabel, s.buildingsDesc],
+              ] as const
+            ).map(([key, label, desc]) => {
+              const active = displaySettings[key];
+              return (
+                <div key={key} className="settings-row">
+                  <div>
+                    <div className="settings-row-label">{label}</div>
+                    <div className="settings-row-desc">{desc}</div>
+                  </div>
+                  <button
+                    id={`btn-toggle-${key}`}
+                    type="button"
+                    className={`mc-btn ${active ? 'mc-btn-primary' : ''}`}
+                    onClick={() =>
+                      onChangeDisplaySettings({ ...displaySettings, [key]: !active })
+                    }
+                    style={{ minWidth: 66 }}
+                  >
+                    {active ? s.on : s.off}
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+
+          <section>
+            <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <div>
+                  <div className="settings-row-label">{s.carPlayLabel}</div>
+                  <div className="settings-row-desc">{s.carPlayDesc}</div>
+                </div>
+                <button
+                  id="btn-settings-carplay"
+                  type="button"
+                  className={`mc-btn ${carPlayMode ? 'mc-btn-danger' : 'mc-btn-primary'}`}
+                  onClick={() => {
+                    onToggleCarPlay();
+                    onClose();
+                  }}
+                  style={{ minWidth: 70, flexShrink: 0 }}
+                >
+                  {carPlayMode ? s.carPlayClose : s.carPlayOpen}
+                </button>
               </div>
-              <button
-                id="btn-settings-carplay"
-                type="button"
-                className={`mc-btn ${carPlayMode ? 'mc-btn-danger' : 'mc-btn-primary'}`}
-                onClick={() => {
-                  onToggleCarPlay();
-                  onClose();
-                }}
-                style={{ minWidth: 70 }}
-              >
-                {carPlayMode ? s.carPlayClose : s.carPlayOpen}
-              </button>
+              <div className="settings-row-desc" style={{ fontSize: 11, lineHeight: 1.45, opacity: 0.85 }}>
+                {s.carPlayNativeNote}
+              </div>
             </div>
           </section>
 

@@ -161,3 +161,17 @@ export interface LiveNavState {
   speedMetersPerSec: number;
   followCamera: boolean;
 }
+
+export interface MapDisplaySettings {
+  showStoreNames: boolean;
+  showRoadNames: boolean;
+  showPlaceNames: boolean;
+  showBuildings: boolean;
+}
+
+export const DEFAULT_DISPLAY_SETTINGS: MapDisplaySettings = {
+  showStoreNames: true,
+  showRoadNames: true,
+  showPlaceNames: true,
+  showBuildings: true,
+};

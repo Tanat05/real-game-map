@@ -31,13 +31,15 @@ import {
   findNearestDistanceAlongRoute,
   interpolateAlongRoute,
 } from './services/routing';
-import type {
-  LiveNavState,
-  PlaceResult,
-  RouteData,
-  SimulationSpeed,
-  ThemeId,
-  TravelMode,
+import {
+  DEFAULT_DISPLAY_SETTINGS,
+  type LiveNavState,
+  type MapDisplaySettings,
+  type PlaceResult,
+  type RouteData,
+  type SimulationSpeed,
+  type ThemeId,
+  type TravelMode,
 } from './types/map';
 
 const INITIAL_NAV_STATE: LiveNavState = {
@@ -92,6 +94,24 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [carPlayMode, setCarPlayMode] = useState(false);
   const [gpsPermission, setGpsPermission] = useState<LocationPermissionState>('prompt');
+  const [displaySettings, setDisplaySettings] = useState<MapDisplaySettings>(() => {
+    try {
+      const raw = window.localStorage.getItem('craftnavi_display_settings_v1');
+      if (raw) return { ...DEFAULT_DISPLAY_SETTINGS, ...JSON.parse(raw) };
+    } catch {
+      // Fallback to defaults
+    }
+    return DEFAULT_DISPLAY_SETTINGS;
+  });
+
+  const handleChangeDisplaySettings = useCallback((next: MapDisplaySettings) => {
+    setDisplaySettings(next);
+    try {
+      window.localStorage.setItem('craftnavi_display_settings_v1', JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
 
   const [origin, setOrigin] = useState<PlaceResult | null>(() =>
     localizePlace(DEFAULT_ORIGIN, detectInitialLocale()),
@@ -556,6 +576,7 @@ export default function App() {
         theme={theme}
         is3D={is3D}
         locale={locale}
+        displaySettings={displaySettings}
         origin={origin}
         destination={destination}
         route={route}
@@ -706,6 +727,7 @@ export default function App() {
         voiceEnabled={voiceEnabled}
         carPlayMode={carPlayMode}
         gpsPermission={gpsPermission}
+        displaySettings={displaySettings}
         customPack={customPack}
         loadingPack={loadingPack}
         onClose={() => setSettingsOpen(false)}
@@ -720,6 +742,7 @@ export default function App() {
         }}
         onToggleCarPlay={() => setCarPlayMode((v) => !v)}
         onRequestGps={handleLocateMe}
+        onChangeDisplaySettings={handleChangeDisplaySettings}
         onUploadResourcePack={handleUploadResourcePack}
         onResetResourcePack={handleResetResourcePack}
       />

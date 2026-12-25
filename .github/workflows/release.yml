@@ -62,8 +62,19 @@ jobs:
               inject += `    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n`;
             }
             xml = xml.replace("<application", inject + "\n    <application");
+            const carMeta = `<meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />`;
+            if (!xml.includes("com.google.android.gms.car.application")) {
+              xml = xml.replace("</application>", `    ${carMeta}\n    </application>`);
+            }
             fs.writeFileSync(p, xml, "utf8");
-            console.log("Updated AndroidManifest.xml with GPS permissions");
+            const xmlDir = "android/app/src/main/res/xml";
+            fs.mkdirSync(xmlDir, { recursive: true });
+            fs.writeFileSync(
+              xmlDir + "/automotive_app_desc.xml",
+              `<?xml version="1.0" encoding="utf-8"?>\n<automotiveApp>\n    <uses name="template" />\n</automotiveApp>\n`,
+              "utf8"
+            );
+            console.log("Updated AndroidManifest.xml with GPS permissions & Android Auto metadata");
           '
           npx cap sync android
           cd android

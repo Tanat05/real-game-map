@@ -4,6 +4,7 @@ import type {
   Coordinates,
   GameThemePack,
   LiveNavState,
+  MapDisplaySettings,
   PlaceResult,
   RouteData,
 } from '../types/map';
@@ -39,6 +40,7 @@ interface MapCanvasProps {
   theme: GameThemePack;
   is3D: boolean;
   locale: Locale;
+  displaySettings: MapDisplaySettings;
   origin: PlaceResult | null;
   destination: PlaceResult | null;
   route: RouteData | null;
@@ -424,6 +426,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       theme,
       is3D,
       locale,
+      displaySettings,
       origin,
       destination,
       route,
@@ -456,6 +459,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       theme,
       is3D,
       locale,
+      displaySettings,
       origin,
       destination,
       route,
@@ -469,6 +473,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       theme,
       is3D,
       locale,
+      displaySettings,
       origin,
       destination,
       route,
@@ -528,10 +533,32 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       ghostRoofsSrc.setData(toExtrusionFC(result.ghostRoofs));
     };
 
+    const applyDisplaySettings = (map: MapLibreMap, ds: MapDisplaySettings) => {
+      const setVis = (id: string, visible: boolean) => {
+        if (map.getLayer(id)) {
+          map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+        }
+      };
+      setVis('poi-featured-icons', ds.showStoreNames);
+      setVis('poi-general-icons', ds.showStoreNames);
+      setVis('road-name-label', ds.showRoadNames);
+      setVis('place-neighbourhood-label', ds.showPlaceNames);
+      setVis('place-city-label', ds.showPlaceNames);
+      setVis('water-name-label', ds.showPlaceNames);
+      setVis('craft-modular-walls', ds.showBuildings);
+      setVis('craft-modular-roofs', ds.showBuildings);
+      setVis('craft-modular-walls-ghost', ds.showBuildings);
+      setVis('craft-modular-roofs-ghost', ds.showBuildings);
+      setVis('craft-modular-2d-shadow', ds.showBuildings);
+      setVis('craft-modular-2d-fill', ds.showBuildings);
+      setVis('craft-modular-2d-outline', ds.showBuildings);
+    };
+
     const syncStaticOverlays = (map: MapLibreMap) => {
       if (!styleReadyRef.current) return;
       const s = latestRef.current;
       ensureOverlayLayers(map, s.theme);
+      applyDisplaySettings(map, s.displaySettings);
       applyOcclusionSplit(map, false);
 
       const routeSrc = map.getSource(SRC_ROUTE) as maplibregl.GeoJSONSource | undefined;
@@ -912,6 +939,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
       if (!map) return;
       syncStaticOverlays(map);
     }, [origin, destination, route]);
+
+    // Immediately toggle store names, road names, place names, and buildings
+    useEffect(() => {
+      const map = mapRef.current;
+      if (!map || !styleReadyRef.current) return;
+      applyDisplaySettings(map, displaySettings);
+      map.triggerRepaint();
+    }, [displaySettings]);
 
     // Sync live player arrow at 60fps without rebuilding the whole route GeoJSON
     useEffect(() => {
