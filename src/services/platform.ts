@@ -479,6 +479,9 @@ class HybridPlatformBridge implements PlatformBridge {
         voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
       if (matchedVoice) utterance.voice = matchedVoice;
 
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
       window.speechSynthesis.speak(utterance);
     } catch {
       // Ignore synthesis errors in restricted/headless environments

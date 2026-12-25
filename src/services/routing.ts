@@ -396,6 +396,14 @@ async function fetchValhallaRoute(
           ? '继续前行'
           : '계속 진행하세요';
 
+  const cleanRoadText = (raw: string): string =>
+    raw
+      .replace(/\/\d+(?:[A-Za-z-]*\d*)*/g, '')
+      .replace(/\s+\(\d+\)/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([.,])/g, '$1')
+      .trim();
+
   const rawManeuvers = Array.isArray(leg.maneuvers) ? leg.maneuvers : [];
   const steps: RouteStep[] = rawManeuvers.map((m: any, idx: number) => {
     const startIdx = Math.max(0, Math.min(geometry.length - 1, m.begin_shape_index ?? 0));
@@ -404,12 +412,13 @@ async function fetchValhallaRoute(
     const endDist = cumulative[endIdx] ?? startDist;
     const distMeters =
       typeof m.length === 'number' ? m.length * 1000 : Math.max(0, endDist - startDist);
-    const street = Array.isArray(m.street_names) ? m.street_names[0] : undefined;
+    const rawStreet = Array.isArray(m.street_names) ? m.street_names[0] : undefined;
+    const street = rawStreet ? cleanRoadText(String(rawStreet)) || undefined : undefined;
     const [lng, lat] = geometry[startIdx];
 
     return {
       index: idx,
-      instruction: m.instruction || fallbackInstr,
+      instruction: cleanRoadText(m.instruction || fallbackInstr),
       streetName: street,
       distanceMeters: distMeters,
       durationSeconds: typeof m.time === 'number' ? m.time : 0,

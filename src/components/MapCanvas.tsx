@@ -1324,19 +1324,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(
         const targetZoom = Math.max(curZoom, 16.3);
         const nextZoom = curZoom + (targetZoom - curZoom) * (1 - Math.exp(-4.0 * dt));
 
-        // Offset camera forward along heading so the player arrow sits in the lower third (~68%)
-        // like Naver Map / Kakao Navi, without mutating persistent MapLibre padding.
-        const viewH = map.getContainer().clientHeight || 720;
-        const cosLat = Math.max(0.2, Math.cos((sc.lat * Math.PI) / 180));
-        const metersPerPx = (156543.03 * cosLat) / Math.pow(2, nextZoom);
-        const rawAheadM = viewH * (s.is3D ? 0.14 : 0.18) * metersPerPx;
-        const aheadM = Math.max(40, Math.min(200, rawAheadM));
-        const bearingRad = (sc.bearing * Math.PI) / 180;
-        const camLat = sc.lat + (Math.cos(bearingRad) * aheadM) / 111320;
-        const camLng = sc.lng + (Math.sin(bearingRad) * aheadM) / (111320 * cosLat);
-
+        // Lock camera center directly onto the player arrow so position and rotation pivot
+        // always stay 100% aligned with the road centerline (zero drift on turns).
         map.jumpTo({
-          center: [camLng, camLat],
+          center: [sc.lng, sc.lat],
           bearing: sc.bearing,
           pitch: nextPitch,
           zoom: nextZoom,
